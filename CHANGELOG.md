@@ -3,6 +3,12 @@
 All notable changes to Accord are documented in this file.
 Versions follow [Semantic Versioning](https://semver.org/) and are generated automatically from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.1] - 2026-12-20
+
+### Bug Fixes
+
+- update GitHub Actions workflow and release script configuration (`857819c`)
+
 ## [0.2.0] - 2026-12-20
 
 ### Features
