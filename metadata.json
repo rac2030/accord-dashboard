@@ -1,0 +1,6 @@
+{
+  "name": "Accord",
+  "description": "A relationship dashboard with configurable lanes, custom statuses, threaded discussions, tags, WYSIWYG Markdown editing, and single-file Markdown storage.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
