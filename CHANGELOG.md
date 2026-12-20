@@ -3,6 +3,12 @@
 All notable changes to Accord are documented in this file.
 Versions follow [Semantic Versioning](https://semver.org/) and are generated automatically from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.3.0] - 2026-12-20
+
+### Features
+
+- **boards**: add New Board modal and native menu action (`b938735`)
+
 ## [0.2.1] - 2026-12-20
 
 ### Bug Fixes
