@@ -5,6 +5,12 @@
  * Parses git commits since the latest vX.Y.Z tag, computes the next SemVer
  * version, updates package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml,
  * and CHANGELOG.md, and emits GitHub Actions outputs.
+ *
+ * Flags:
+ *   --dry-run          Print computed version and changelog without writing files
+ *   --bump=<mode>      auto | patch | minor | major (default: auto)
+ *   --always-release   Fallback to a patch bump if unreleased commits exist on main
+ *                      even when none are feat/fix/breaking
  */
 
 import { execSync } from 'node:child_process';
@@ -17,6 +23,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
+const ALWAYS_RELEASE = args.includes('--always-release');
 const bumpArg = args.find((a) => a.startsWith('--bump='));
 const FORCE_BUMP = bumpArg ? bumpArg.split('=')[1] : 'auto';
 
@@ -98,7 +105,7 @@ function parseConventionalCommit(commit) {
   };
 }
 
-function determineBump(parsedCommits) {
+function determineBump(parsedCommits, allCommits) {
   if (FORCE_BUMP === 'major' || FORCE_BUMP === 'minor' || FORCE_BUMP === 'patch') {
     return FORCE_BUMP;
   }
@@ -112,6 +119,11 @@ function determineBump(parsedCommits) {
       bump = 'patch';
     }
   }
+
+  if (!bump && ALWAYS_RELEASE && allCommits.length > 0) {
+    return 'patch';
+  }
+
   return bump;
 }
 
@@ -126,7 +138,7 @@ function formatLine(c) {
   return `- ${scopePrefix}${c.description} (\`${c.shortHash}\`)`;
 }
 
-function buildReleaseNotes(nextVersion, parsedCommits) {
+function buildReleaseNotes(nextVersion, parsedCommits, nonConventionalCommits) {
   const today = new Date().toISOString().slice(0, 10);
   const breaking = parsedCommits.filter((c) => c.breaking);
   const features = parsedCommits.filter((c) => c.type === 'feat');
@@ -134,7 +146,7 @@ function buildReleaseNotes(nextVersion, parsedCommits) {
   const improvements = parsedCommits.filter(
     (c) => c.type === 'perf' || c.type === 'refactor'
   );
-  const other = parsedCommits.filter(
+  const otherConventional = parsedCommits.filter(
     (c) =>
       !c.breaking &&
       c.type !== 'feat' &&
@@ -166,9 +178,16 @@ function buildReleaseNotes(nextVersion, parsedCommits) {
       '### Performance & Refactoring\n\n' + improvements.map(formatLine).join('\n')
     );
   }
-  if (sections.length === 0 && other.length > 0) {
-    sections.push('### Maintenance\n\n' + other.map(formatLine).join('\n'));
+
+  const otherLines = [
+    ...otherConventional.map(formatLine),
+    ...nonConventionalCommits.map((c) => `- ${c.subject} (\`${c.shortHash}\`)`),
+  ];
+
+  if (otherLines.length > 0) {
+    sections.push('### Other Changes\n\n' + otherLines.join('\n'));
   }
+
   if (sections.length === 0) {
     sections.push('### Maintenance\n\n- Maintenance release');
   }
@@ -197,7 +216,6 @@ function updateCargoToml(nextVersion) {
   const filePath = path.join(ROOT, 'src-tauri', 'Cargo.toml');
   if (!fs.existsSync(filePath)) return;
   const raw = fs.readFileSync(filePath, 'utf-8');
-  // Replace only the first `version = "..."` inside [package]
   const updated = raw.replace(
     /(\[package\][\s\S]*?^version\s*=\s*")([^"]+)(")/m,
     `$1${nextVersion}$3`
@@ -243,12 +261,23 @@ const latestTag = getLatestTag();
 const current = getCurrentVersion(latestTag);
 const currentVersionStr = `${current.major}.${current.minor}.${current.patch}`;
 const commits = getCommitsSince(latestTag);
-const parsedCommits = commits.map(parseConventionalCommit).filter(Boolean);
-const bump = determineBump(parsedCommits);
+
+const parsedCommits = [];
+const nonConventionalCommits = [];
+for (const commit of commits) {
+  const parsed = parseConventionalCommit(commit);
+  if (parsed) {
+    parsedCommits.push(parsed);
+  } else {
+    nonConventionalCommits.push(commit);
+  }
+}
+
+const bump = determineBump(parsedCommits, commits);
 
 if (!bump) {
   console.log(
-    `No Conventional Commits requiring a release since ${latestTag ?? 'initial commit'} (current: v${currentVersionStr}).`
+    `No unreleased commits since ${latestTag ?? 'initial commit'} (current: v${currentVersionStr}).`
   );
   writeGitHubOutputs({
     released: 'false',
@@ -261,10 +290,16 @@ if (!bump) {
 
 const nextVersion = applyBump(current, bump);
 const nextTag = `v${nextVersion}`;
-const { sectionMarkdown, body } = buildReleaseNotes(nextVersion, parsedCommits);
+const { sectionMarkdown, body } = buildReleaseNotes(
+  nextVersion,
+  parsedCommits,
+  nonConventionalCommits
+);
 
 console.log(`Semantic release: v${currentVersionStr} -> ${nextTag} (${bump} bump)`);
-console.log(`Matched ${parsedCommits.length} conventional commit(s).`);
+console.log(
+  `Processed ${parsedCommits.length} conventional commit(s) and ${nonConventionalCommits.length} other commit(s).`
+);
 
 if (DRY_RUN) {
   console.log('\n--- Dry-Run Changelog Preview ---\n');

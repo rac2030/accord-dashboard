@@ -23,67 +23,22 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  semantic-release:
-    name: Compute SemVer Release (Conventional Commits)
-    if: >-
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip ci]')) ||
-      github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-22.04
-    outputs:
-      released: ${{ steps.semver.outputs.released }}
-      version: ${{ steps.semver.outputs.version }}
-      tag: ${{ steps.semver.outputs.tag }}
-
-    steps:
-      - name: Checkout full git history
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Calculate SemVer bump & update changelog
-        id: semver
-        run: node scripts/semver-release.mjs --bump=${{ github.event.inputs.bump || 'auto' }}
-
-      - name: Commit version bump, changelog & push tag
-        if: steps.semver.outputs.released == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml CHANGELOG.md
-          git commit -m "chore(release): ${{ steps.semver.outputs.tag }} [skip ci]"
-          git tag -a "${{ steps.semver.outputs.tag }}" -m "Release ${{ steps.semver.outputs.tag }}"
-          git push origin HEAD:main
-          git push origin "${{ steps.semver.outputs.tag }}"
-
-      - name: Upload generated release notes
-        if: steps.semver.outputs.released == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-notes
-          path: release-notes.md
-          retention-days: 1
-
-  build-appimage:
-    name: Build Accord AppImage (x86_64)
-    needs: [semantic-release]
-    if: >-
-      always() &&
-      (needs.semantic-release.result == 'success' || needs.semantic-release.result == 'skipped') &&
-      !contains(github.event.head_commit.message, '[skip ci]')
+  build-and-release:
+    name: Build Accord AppImage & Release
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[skip ci]')
     runs-on: ubuntu-22.04
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: ${{ needs.semantic-release.outputs.released == 'true' && needs.semantic-release.outputs.tag || github.sha }}
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Install Linux Tauri dependencies
         run: |
@@ -124,6 +79,13 @@ jobs:
             npm install
           fi
 
+      - name: Prepare local SemVer version & changelog (no tag/push yet)
+        id: semver
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          github.event_name == 'workflow_dispatch'
+        run: node scripts/semver-release.mjs --always-release --bump=${{ github.event.inputs.bump || 'auto' }}
+
       - name: Type-check frontend
         run: npm run lint
 
@@ -133,25 +95,31 @@ jobs:
           NO_STRIP: 'true'
         run: npm run tauri:build:appimage
 
-      - name: Upload AppImage artifact
+      - name: Upload AppImage workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: accord-linux-appimage
+          name: accord-linux-appimage-${{ steps.semver.outputs.version || 'preview' }}
           path: src-tauri/target/release/bundle/appimage/*.AppImage
           if-no-files-found: error
 
-      - name: Download release notes
-        if: needs.semantic-release.outputs.released == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: release-notes
-          path: .
+      - name: Commit version bump, tag & push (only after AppImage succeeds)
+        if: steps.semver.outputs.released == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json src-tauri/tauri.conf.json src-tauri/Cargo.toml CHANGELOG.md
+          git commit -m "chore(release): ${{ steps.semver.outputs.tag }} [skip ci]"
+          git tag -a "${{ steps.semver.outputs.tag }}" -m "Release ${{ steps.semver.outputs.tag }}"
+          git push origin HEAD:main
+          git push origin "${{ steps.semver.outputs.tag }}"
 
-      - name: Publish GitHub Release with AppImage
-        if: needs.semantic-release.outputs.released == 'true'
+      - name: Create GitHub Release & Attach AppImage
+        if: steps.semver.outputs.released == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ needs.semantic-release.outputs.tag }}
-          name: Accord ${{ needs.semantic-release.outputs.tag }}
+          tag_name: ${{ steps.semver.outputs.tag }}
+          name: Accord ${{ steps.semver.outputs.tag }}
           body_path: release-notes.md
           files: src-tauri/target/release/bundle/appimage/*.AppImage
+          fail_on_unmatched_files: true
+          make_latest: true
