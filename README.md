@@ -2,6 +2,8 @@
 
 Accord is a single-page relationship dashboard built with React, TypeScript, Vite, Tailwind CSS, TipTap, and a Tauri v2 desktop wrapper. All lanes, custom statuses, topics, tags, timestamps, and threaded discussions are stored in a single human-readable Markdown (`.md`) file.
 
+![Accord Relationship Dashboard](docs/screenshot.svg)
+
 ## Features
 
 - **Single-file Markdown backend**: Load any `.md` file via **Open File** (`Ctrl/Cmd + O`), save changes via **Save Markdown** (`Ctrl/Cmd + S` / `Ctrl/Cmd + Shift + S`), or inspect and edit the raw document in **Markdown Source**.
@@ -24,7 +26,7 @@ Accord is a single-page relationship dashboard built with React, TypeScript, Vit
 
   ```bash
   sudo apt-get update && sudo apt-get install -y \
-    libwebkit2gtk-4.1-dev libappindicator3-dev libayatana-appindicator3-dev \
+    libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
     librsvg2-dev libgtk-3-dev patchelf build-essential curl wget file \
     libxdo-dev libssl-dev squashfs-tools libfuse2
   ```
@@ -74,12 +76,17 @@ Accord is a single-page relationship dashboard built with React, TypeScript, Vit
    src-tauri/target/release/bundle/appimage/
    ```
 
-## GitHub Actions CI Pipeline
+## GitHub Actions CI & Semantic Release Pipeline
 
-The workflow in `.github/workflows/build-appimage.yml` automatically builds the Linux AppImage on `ubuntu-22.04` whenever you:
-- Push to `main` or open a pull request targeting `main` (uploads `accord-linux-appimage` as a build artifact)
-- Push a version tag matching `v*` (also attaches the `.AppImage` to a GitHub Release)
-- Trigger it manually via **Actions → Build Linux AppImage → Run workflow**
+The workflow in `.github/workflows/build-appimage.yml` automates **Semantic Versioning** and **Linux AppImage** builds using [Conventional Commits](https://www.conventionalcommits.org/):
+
+- **Commit conventions on `main`**:
+  - `fix:`, `perf:`, `refactor:` → **patch** release (`0.1.0` → `0.1.1`)
+  - `feat:` → **minor** release (`0.1.0` → `0.2.0`)
+  - `feat!:` / `fix!:` or `BREAKING CHANGE:` footer → **major** release (`0.1.0` → `1.0.0`)
+- **Automated release flow**: On push to `main` (or manual **Run workflow**), `scripts/semver-release.mjs` computes the next SemVer version, updates `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `CHANGELOG.md`, commits and tags `vX.Y.Z`, builds the `.AppImage` with the updated version & changelog baked in, and publishes a GitHub Release with the generated release notes and AppImage binary attached.
+- **In-app Changelog**: Click the version number (`v0.1.0`) in the Accord header at any time to open the built-in Changelog overlay.
+- **Pull requests**: Every PR targeting `main` type-checks and builds the AppImage artifact without creating a release.
 
 ## Markdown Storage Format
 

@@ -1,6 +1,8 @@
 import { Plus } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import changelogMarkdown from '../CHANGELOG.md?raw';
 import { BoardConfigModal } from './components/BoardConfigModal';
+import { ChangelogModal } from './components/ChangelogModal';
 import { FilterToolbar } from './components/FilterToolbar';
 import { LaneColumn } from './components/LaneColumn';
 import { MarkdownSourceModal } from './components/MarkdownSourceModal';
@@ -110,6 +112,7 @@ export default function App() {
   const [newTopicLaneId, setNewTopicLaneId] = useState<string | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
 
   // Inline quick add lane at right end of board
   const [addingQuickLane, setAddingQuickLane] = useState(false);
@@ -916,6 +919,8 @@ export default function App() {
         onOpenRecent={(item) => void handleOpenRecentItem(item)}
         onRemoveRecent={(item) => void handleRemoveRecentItem(item)}
         onClearRecents={() => void handleClearRecents()}
+        version={__APP_VERSION__}
+        onOpenChangelog={() => setChangelogOpen(true)}
       />
 
       {/* Always-visible Search & Filter Toolbar */}
@@ -1085,6 +1090,15 @@ export default function App() {
             setSourceOpen(false);
             void handleOpenFile();
           }}
+        />
+      )}
+
+      {/* Changelog Overlay Modal */}
+      {changelogOpen && (
+        <ChangelogModal
+          version={__APP_VERSION__}
+          changelogMarkdown={changelogMarkdown}
+          onClose={() => setChangelogOpen(false)}
         />
       )}
     </div>

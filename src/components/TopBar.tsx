@@ -16,6 +16,8 @@ interface TopBarProps {
   onOpenRecent: (item: RecentFileItem) => void;
   onRemoveRecent: (item: RecentFileItem) => void;
   onClearRecents: () => void;
+  version: string;
+  onOpenChangelog: () => void;
 }
 
 function formatParentDirectory(filePath?: string): string | null {
@@ -39,6 +41,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onOpenRecent,
   onRemoveRecent,
   onClearRecents,
+  version,
+  onOpenChangelog,
 }) => {
   const [recentsOpen, setRecentsOpen] = useState(false);
   const recentsRef = useRef<HTMLDivElement>(null);
@@ -63,10 +67,21 @@ export const TopBar: React.FC<TopBarProps> = ({
 
   return (
     <header className="shrink-0 h-14 px-6 bg-white border-b border-[#E2E5EA] flex items-center justify-between gap-8 relative z-30">
-      {/* Zone 1: Single-line display wordmark */}
-      <span className="font-[family-name:var(--font-display)] text-[19px] font-bold tracking-tight text-[#14181F] whitespace-nowrap shrink-0">
-        Accord
-      </span>
+      {/* Zone 1: Display wordmark with clickable current version */}
+      <div className="flex items-baseline gap-2.5 shrink-0">
+        <span className="font-[family-name:var(--font-display)] text-[19px] font-bold tracking-tight text-[#14181F] whitespace-nowrap shrink-0">
+          Accord
+        </span>
+        <button
+          type="button"
+          onClick={onOpenChangelog}
+          title="View changelog"
+          aria-label={`Version ${version} — View changelog`}
+          className="font-mono tabular-nums text-[12px] font-medium text-[#647082] hover:text-[#1F5E5B] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5E5B] rounded"
+        >
+          v{version}
+        </button>
+      </div>
 
       {/* Zone 2: Concise single-line navigation / file actions (5 items) */}
       <nav
