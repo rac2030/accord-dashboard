@@ -3,6 +3,13 @@
 All notable changes to Accord are documented in this file.
 Versions follow [Semantic Versioning](https://semver.org/) and are generated automatically from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.2.0] - 2026-12-20
+
+### Features
+
+- add app version badge and changelog modal support (`aaf6c5f`)
+- initialize CoupleSync Markdown Dashboard application (`20acc71`)
+
 ## [0.1.0] - 2026-12-20
 
 ### Features
