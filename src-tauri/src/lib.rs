@@ -119,6 +119,13 @@ fn build_app_menu<R: Runtime>(
     app: &AppHandle<R>,
     state: &RecentFilesState,
 ) -> tauri::Result<Menu<R>> {
+    let new_board_item = MenuItem::with_id(
+        app,
+        "file-new-board",
+        "New Board…",
+        true,
+        Some("CmdOrCtrl+N"),
+    )?;
     let open_item = MenuItem::with_id(
         app,
         "file-open",
@@ -171,6 +178,7 @@ fn build_app_menu<R: Runtime>(
     let quit_item = PredefinedMenuItem::quit(app, Some("Quit Accord"))?;
 
     let file_submenu = SubmenuBuilder::new(app, "File")
+        .item(&new_board_item)
         .item(&open_item)
         .item(&recent_submenu)
         .separator()
@@ -447,6 +455,9 @@ pub fn run() {
         .on_menu_event(|app_handle, event| {
             let id = event.id().as_ref();
             match id {
+                "file-new-board" => {
+                    let _ = app_handle.emit("menu-file-new-board", ());
+                }
                 "file-open" => {
                     let _ = app_handle.emit("menu-file-open", ());
                 }

@@ -6,6 +6,7 @@ import { ChangelogModal } from './components/ChangelogModal';
 import { FilterToolbar } from './components/FilterToolbar';
 import { LaneColumn } from './components/LaneColumn';
 import { MarkdownSourceModal } from './components/MarkdownSourceModal';
+import { NewBoardModal } from './components/NewBoardModal';
 import { NewProblemModal } from './components/NewProblemModal';
 import { ProblemDetailDrawer } from './components/ProblemDetailDrawer';
 import { TopBar } from './components/TopBar';
@@ -113,6 +114,7 @@ export default function App() {
   const [configOpen, setConfigOpen] = useState(false);
   const [sourceOpen, setSourceOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [newBoardOpen, setNewBoardOpen] = useState(false);
 
   // Inline quick add lane at right end of board
   const [addingQuickLane, setAddingQuickLane] = useState(false);
@@ -423,14 +425,16 @@ export default function App() {
     setRecentFiles(clearBrowserRecents());
   }, []);
 
-  // Wire native Tauri OS menu events (File -> Open, Open Recent, Save, Save As)
+  // Wire native Tauri OS menu events (File -> New Board, Open, Open Recent, Save, Save As)
   const menuHandlersRef = useRef({
+    onNewBoard: () => {},
     onOpen: () => {},
     onSave: () => {},
     onSaveAs: () => {},
     onOpenRecent: (_path: string) => {},
   });
   menuHandlersRef.current = {
+    onNewBoard: () => setNewBoardOpen(true),
     onOpen: () => void handleOpenFile(),
     onSave: () => void handleSaveFile(),
     onSaveAs: () => void handleSaveAsFile(),
@@ -443,6 +447,7 @@ export default function App() {
     let cancelled = false;
 
     subscribeToTauriMenuEvents({
+      onNewBoard: () => menuHandlersRef.current.onNewBoard(),
       onOpen: () => menuHandlersRef.current.onOpen(),
       onSave: () => menuHandlersRef.current.onSave(),
       onSaveAs: () => menuHandlersRef.current.onSaveAs(),
@@ -495,6 +500,30 @@ export default function App() {
     });
     e.target.value = '';
   };
+
+  const handleCreateBoard = useCallback(
+    (nextBoard: BoardData, nextFileName: string) => {
+      suppressAutoSaveRef.current = true;
+      setBoard(nextBoard);
+      setFileName(nextFileName);
+      setCurrentFilePath(null);
+      setFileHandle(null);
+      setHasUnsavedChanges(true);
+      setSelectedProblemId(null);
+      setSelectedTags([]);
+      setSearchQuery('');
+      setPriorityFilter('all');
+      setNewBoardOpen(false);
+
+      if (!isDesktopTauri()) {
+        const md = serializeBoardToMarkdown(nextBoard);
+        setRecentFiles(recordBrowserRecent(nextFileName, md));
+      }
+
+      showNotice(`Created ${nextBoard.title}`);
+    },
+    [showNotice]
+  );
 
   // Lookups
   const statusesById = useMemo(
@@ -907,11 +936,11 @@ export default function App() {
 
       {/* Always-visible Fixed Top Header with Recent Files Menu */}
       <TopBar
+        onNewBoard={() => setNewBoardOpen(true)}
         onOpenFile={() => void handleOpenFile()}
         onSaveFile={() => void handleSaveFile()}
         onSaveAsFile={() => void handleSaveAsFile()}
         onOpenConfig={() => setConfigOpen(true)}
-        onOpenSource={() => setSourceOpen(true)}
         onNewTopic={() => setNewTopicLaneId(board.lanes[0]?.id ?? '')}
         hasUnsavedChanges={hasUnsavedChanges}
         recentFiles={recentFiles}
@@ -939,6 +968,7 @@ export default function App() {
         hasUnsavedChanges={hasUnsavedChanges}
         fileLinked={currentFilePath !== null || fileHandle !== null}
         statusNotice={statusNotice}
+        onOpenSource={() => setSourceOpen(true)}
       />
 
       {/* Main Board Area — horizontal overflow only; vertical scroll lives strictly inside each lane */}
@@ -1099,6 +1129,16 @@ export default function App() {
           version={__APP_VERSION__}
           changelogMarkdown={changelogMarkdown}
           onClose={() => setChangelogOpen(false)}
+        />
+      )}
+
+      {/* Create New Board & Template Picker Modal */}
+      {newBoardOpen && (
+        <NewBoardModal
+          hasUnsavedChanges={hasUnsavedChanges}
+          onSaveCurrentFirst={() => void handleSaveFile()}
+          onClose={() => setNewBoardOpen(false)}
+          onCreateBoard={handleCreateBoard}
         />
       )}
     </div>

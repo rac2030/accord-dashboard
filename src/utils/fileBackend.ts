@@ -129,6 +129,7 @@ export async function tauriClearRecentFiles(): Promise<TauriRecentFilesState> {
 }
 
 export async function subscribeToTauriMenuEvents(handlers: {
+  onNewBoard: () => void;
   onOpen: () => void;
   onSave: () => void;
   onSaveAs: () => void;
@@ -140,6 +141,7 @@ export async function subscribeToTauriMenuEvents(handlers: {
   }
 
   const unlisteners: UnlistenFn[] = await Promise.all([
+    listen('menu-file-new-board', () => handlers.onNewBoard()),
     listen('menu-file-open', () => handlers.onOpen()),
     listen('menu-file-save', () => handlers.onSave()),
     listen('menu-file-save-as', () => handlers.onSaveAs()),

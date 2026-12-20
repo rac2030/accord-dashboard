@@ -4,11 +4,11 @@ import { RecentFileItem } from '../utils/fileBackend';
 import { formatTimestamp } from '../utils/markdownHtml';
 
 interface TopBarProps {
+  onNewBoard: () => void;
   onOpenFile: () => void;
   onSaveFile: () => void;
   onSaveAsFile?: () => void;
   onOpenConfig: () => void;
-  onOpenSource: () => void;
   onNewTopic: () => void;
   hasUnsavedChanges: boolean;
   recentFiles: RecentFileItem[];
@@ -30,10 +30,10 @@ function formatParentDirectory(filePath?: string): string | null {
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
+  onNewBoard,
   onOpenFile,
   onSaveFile,
   onOpenConfig,
-  onOpenSource,
   onNewTopic,
   hasUnsavedChanges,
   recentFiles,
@@ -88,6 +88,14 @@ export const TopBar: React.FC<TopBarProps> = ({
         aria-label="Workspace actions"
         className="flex items-center gap-6 text-[13.5px] font-medium text-[#4E5766]"
       >
+        <button
+          type="button"
+          onClick={onNewBoard}
+          className="hover:text-[#14181F] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+        >
+          New Board
+        </button>
+
         <button
           type="button"
           onClick={onOpenFile}
@@ -230,17 +238,29 @@ export const TopBar: React.FC<TopBarProps> = ({
                     })}
                   </div>
 
-                  <div className="px-3 py-2 border-t border-[#ECEFF4] bg-[#FAFBFD] flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRecentsOpen(false);
-                        onOpenFile();
-                      }}
-                      className="text-[12px] font-medium text-[#1F5E5B] hover:underline underline-offset-2 cursor-pointer"
-                    >
-                      Browse…
-                    </button>
+                  <div className="px-3 py-2 border-t border-[#ECEFF4] bg-[#FAFBFD] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecentsOpen(false);
+                          onNewBoard();
+                        }}
+                        className="text-[12px] font-medium text-[#1F5E5B] hover:underline underline-offset-2 cursor-pointer"
+                      >
+                        New Board…
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRecentsOpen(false);
+                          onOpenFile();
+                        }}
+                        className="text-[12px] font-medium text-[#4E5766] hover:text-[#14181F] hover:underline underline-offset-2 cursor-pointer"
+                      >
+                        Browse…
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -250,7 +270,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                       className="inline-flex items-center gap-1 text-[12px] text-[#647082] hover:text-[#B91C1C] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" aria-hidden="true" />
-                      <span>Clear Recent</span>
+                      <span>Clear</span>
                     </button>
                   </div>
                 </>
@@ -266,21 +286,14 @@ export const TopBar: React.FC<TopBarProps> = ({
             hasUnsavedChanges ? 'text-[#1F5E5B] font-semibold' : ''
           }`}
         >
-          Save Markdown
+          Save
         </button>
         <button
           type="button"
           onClick={onOpenConfig}
           className="hover:text-[#14181F] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
-          Configure Board
-        </button>
-        <button
-          type="button"
-          onClick={onOpenSource}
-          className="hover:text-[#14181F] hover:underline underline-offset-4 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          Markdown Source
+          Configure
         </button>
       </nav>
 

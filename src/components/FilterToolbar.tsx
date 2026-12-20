@@ -17,6 +17,7 @@ interface FilterToolbarProps {
   hasUnsavedChanges: boolean;
   fileLinked: boolean;
   statusNotice: string | null;
+  onOpenSource: () => void;
 }
 
 export const FilterToolbar: React.FC<FilterToolbarProps> = ({
@@ -34,6 +35,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
   hasUnsavedChanges,
   fileLinked,
   statusNotice,
+  onOpenSource,
 }) => {
   const [tagMenuOpen, setTagMenuOpen] = useState(false);
   const [tagMenuQuery, setTagMenuQuery] = useState('');
@@ -259,9 +261,14 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
           <span className="text-[#1F5E5B] font-medium">{statusNotice}</span>
         ) : (
           <>
-            <span className="font-mono text-[#2B3340] max-w-[180px] truncate" title={fileName}>
+            <button
+              type="button"
+              onClick={onOpenSource}
+              title={`View or edit raw Markdown source (${fileName})`}
+              className="font-mono text-[#2B3340] hover:text-[#1F5E5B] hover:underline underline-offset-2 max-w-[200px] truncate cursor-pointer transition-colors"
+            >
               {fileName}
-            </span>
+            </button>
             <span aria-hidden="true">·</span>
             <span>
               {hasUnsavedChanges
