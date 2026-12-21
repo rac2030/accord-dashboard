@@ -17,6 +17,7 @@ export function createSeedBoard(): BoardData {
       { id: 'status-paused', name: 'Paused', tone: 'slate' },
       { id: 'status-needs-care', name: 'Needs Care', tone: 'crimson' },
     ],
+    authors: ['Partner A', 'Partner B'],
     problems: [
       {
         id: 'prob-evenings',
@@ -26,6 +27,7 @@ export function createSeedBoard(): BoardData {
           'Most weeknights lately blur from work laptops straight into chores and phones.\n\nWe rarely sit down for an unhurried conversation before 21:30, when both of us are already drained.\n\n- Notice when work notifications creep past 18:30\n- Leave space for a short decompression window before talking logistics',
         statusId: 'status-open',
         priority: 'high',
+        author: 'Partner A',
         tags: ['time', 'communication', 'rituals'],
         createdAt: '2026-12-12T19:15:00.000Z',
         entries: [
@@ -33,6 +35,7 @@ export function createSeedBoard(): BoardData {
             id: 'entry-e1',
             parentId: null,
             kind: 'idea',
+            author: 'Partner B',
             content:
               'What if we set **Wednesday evenings** as a phone-free dinner and walk, no household admin allowed?',
             createdAt: '2026-12-13T09:20:00.000Z',
@@ -41,6 +44,7 @@ export function createSeedBoard(): BoardData {
             id: 'entry-e2',
             parentId: 'entry-e1',
             kind: 'comment',
+            author: 'Partner A',
             content:
               'I like Wednesday a lot. If we prep ingredients on Tuesday evening, cooking feels relaxing instead of another chore.',
             createdAt: '2026-12-13T18:42:00.000Z',
@@ -63,6 +67,7 @@ export function createSeedBoard(): BoardData {
           'Splitting three days across two cities left us exhausted last winter and gave us zero quiet days at home before January started.\n\n> We want to show up warmly for family without spending half the break in transit.',
         statusId: 'status-needs-care',
         priority: 'high',
+        author: 'Partner B',
         tags: ['family', 'boundaries', 'travel'],
         createdAt: '2026-12-16T11:05:00.000Z',
         entries: [
@@ -84,6 +89,7 @@ export function createSeedBoard(): BoardData {
           'Physical chores feel fairly split, but remembering appointments, gifts, and pantry refills tends to sit silently on one person.\n\n- [x] List recurring monthly admin tasks together\n- [ ] Assign clear ownership so reminders do not feel like nagging\n- [ ] Review once a month on Sunday morning',
         statusId: 'status-listening',
         priority: 'medium',
+        author: 'Partner A',
         tags: ['home', 'fairness', 'planning'],
         createdAt: '2026-12-04T10:30:00.000Z',
         entries: [

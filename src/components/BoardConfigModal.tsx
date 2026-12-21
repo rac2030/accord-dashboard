@@ -15,7 +15,14 @@ interface BoardConfigModalProps {
   onUpdateTitle: (title: string) => void;
   onSaveLanes: (lanes: Lane[], reassignMap: Record<string, string>) => void;
   onSaveStatuses: (statuses: StatusOption[], reassignMap: Record<string, string>) => void;
+  onSaveAuthors: (authors: string[], renameMap: Record<string, string>) => void;
   onClearAllTopics: () => void;
+}
+
+interface EditableAuthor {
+  key: string;
+  originalName: string | null;
+  name: string;
 }
 
 const TONE_KEYS: StatusTone[] = [
@@ -33,9 +40,10 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
   onUpdateTitle,
   onSaveLanes,
   onSaveStatuses,
+  onSaveAuthors,
   onClearAllTopics,
 }) => {
-  const [tab, setTab] = useState<'lanes' | 'statuses' | 'general'>('lanes');
+  const [tab, setTab] = useState<'lanes' | 'statuses' | 'authors' | 'general'>('lanes');
 
   // Local editable copies so users can reorder/rename/add/delete then click Apply
   const [lanes, setLanes] = useState<Lane[]>(() => [...board.lanes]);
@@ -47,6 +55,15 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
   const [newStatusName, setNewStatusName] = useState('');
   const [newStatusTone, setNewStatusTone] = useState<StatusTone>('spruce');
 
+  const [authors, setAuthors] = useState<EditableAuthor[]>(() =>
+    board.authors.map((name, idx) => ({
+      key: `author-${idx}-${name}`,
+      originalName: name,
+      name,
+    }))
+  );
+  const [newAuthorName, setNewAuthorName] = useState('');
+
   const [boardTitle, setBoardTitle] = useState(board.title);
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -55,6 +72,12 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
 
   const statusTopicCount = (statusId: string) =>
     board.problems.filter((p) => p.statusId === statusId).length;
+
+  const authorTopicCount = (entry: EditableAuthor) => {
+    const matchName = entry.originalName ?? entry.name.trim();
+    if (!matchName) return 0;
+    return board.problems.filter((p) => p.author === matchName).length;
+  };
 
   const moveItem = <T,>(items: T[], index: number, delta: -1 | 1): T[] => {
     const nextIdx = index + delta;
@@ -94,6 +117,27 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
     setDeletedStatusIds((prev) => [...prev, statusId]);
   };
 
+  const isDuplicateNewAuthor = Boolean(
+    newAuthorName.trim() &&
+      authors.some(
+        (a) => a.name.trim().toLowerCase() === newAuthorName.trim().toLowerCase()
+      )
+  );
+
+  const handleAddAuthor = () => {
+    const name = newAuthorName.trim();
+    if (!name || isDuplicateNewAuthor) return;
+    setAuthors((prev) => [
+      ...prev,
+      { key: createId('author'), originalName: null, name },
+    ]);
+    setNewAuthorName('');
+  };
+
+  const handleRemoveAuthor = (key: string) => {
+    setAuthors((prev) => prev.filter((a) => a.key !== key));
+  };
+
   const handleApply = () => {
     const cleanedLanes = lanes.map((l) => ({
       ...l,
@@ -115,11 +159,28 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
       statusReassign[delId] = fallbackStatusId;
     }
 
+    const cleanedAuthors: string[] = [];
+    const seenAuthors = new Set<string>();
+    const authorRenameMap: Record<string, string> = {};
+    for (const entry of authors) {
+      const cleaned = entry.name.trim();
+      if (!cleaned) continue;
+      if (entry.originalName && entry.originalName !== cleaned) {
+        authorRenameMap[entry.originalName] = cleaned;
+      }
+      const lower = cleaned.toLowerCase();
+      if (!seenAuthors.has(lower)) {
+        seenAuthors.add(lower);
+        cleanedAuthors.push(cleaned);
+      }
+    }
+
     if (boardTitle.trim() && boardTitle.trim() !== board.title) {
       onUpdateTitle(boardTitle.trim());
     }
     onSaveLanes(cleanedLanes, laneReassign);
     onSaveStatuses(cleanedStatuses, statusReassign);
+    onSaveAuthors(cleanedAuthors, authorRenameMap);
     onClose();
   };
 
@@ -160,6 +221,7 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
             [
               ['lanes', `Lanes (${lanes.length})`],
               ['statuses', `Statuses (${statuses.length})`],
+              ['authors', `Authors (${authors.length})`],
               ['general', 'General'],
             ] as const
           ).map(([id, label]) => (
@@ -396,6 +458,118 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
             </div>
           )}
 
+          {tab === 'authors' && (
+            <div className="space-y-4">
+              <p className="text-[13px] text-[#5B6472]">
+                Configure the list of authors available when creating topics or posting notes. Renaming an author updates existing items automatically, and the list is saved in your Markdown file header.
+              </p>
+
+              {authors.length === 0 ? (
+                <div className="py-6 px-4 text-center rounded-lg border border-dashed border-[#D8DEE6]">
+                  <p className="text-[13px] text-[#647082]">
+                    No authors configured yet. Add names below so you can pick who created each item.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {authors.map((entry, index) => {
+                    const count = authorTopicCount(entry);
+                    return (
+                      <div
+                        key={entry.key}
+                        className="flex items-center gap-2 p-2 rounded-lg border border-[#E2E5EA] bg-[#FAFBFD]"
+                      >
+                        <input
+                          type="text"
+                          value={entry.name}
+                          onChange={(e) =>
+                            setAuthors((prev) =>
+                              prev.map((a) =>
+                                a.key === entry.key
+                                  ? { ...a, name: e.target.value }
+                                  : a
+                              )
+                            )
+                          }
+                          aria-label={`Author ${index + 1} name`}
+                          className="flex-1 min-w-0 h-8 px-2.5 text-[13.5px] font-medium bg-white border border-[#DFE3E9] rounded-md text-[#14181F] focus:border-[#1F5E5B] focus:outline-none"
+                        />
+                        <span className="font-mono tabular-nums text-[11.5px] text-[#647082] px-1 whitespace-nowrap">
+                          {count} {count === 1 ? 'topic' : 'topics'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() =>
+                            setAuthors((prev) => moveItem(prev, index, -1))
+                          }
+                          title="Move author up"
+                          aria-label="Move author up"
+                          className="p-1.5 text-[#5B6472] hover:text-[#14181F] disabled:opacity-30 rounded cursor-pointer"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === authors.length - 1}
+                          onClick={() =>
+                            setAuthors((prev) => moveItem(prev, index, 1))
+                          }
+                          title="Move author down"
+                          aria-label="Move author down"
+                          className="p-1.5 text-[#5B6472] hover:text-[#14181F] disabled:opacity-30 rounded cursor-pointer"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAuthor(entry.key)}
+                          title="Remove author"
+                          aria-label="Remove author"
+                          className="p-1.5 text-[#647082] hover:text-[#B91C1C] rounded cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="space-y-1.5 pt-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newAuthorName}
+                    onChange={(e) => setNewAuthorName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddAuthor();
+                      }
+                    }}
+                    placeholder="Add author name (e.g. Alex, Sam)…"
+                    className="flex-1 h-9 px-3 text-[13px] bg-white border border-[#D5DAE2] rounded-lg text-[#14181F] placeholder:text-[#8A94A3] focus:border-[#1F5E5B] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddAuthor}
+                    disabled={!newAuthorName.trim() || isDuplicateNewAuthor}
+                    className="h-9 px-3.5 inline-flex items-center gap-1.5 text-[13px] font-medium text-[#1F5E5B] bg-[#EAF2F1] hover:bg-[#DCEAE8] disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Author</span>
+                  </button>
+                </div>
+                {isDuplicateNewAuthor && (
+                  <p className="text-[12px] text-[#B45309]">
+                    That author is already in the list.
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
           {tab === 'general' && (
             <div className="space-y-6">
               <div>
@@ -419,7 +593,7 @@ export const BoardConfigModal: React.FC<BoardConfigModalProps> = ({
                   Start with an empty board
                 </h3>
                 <p className="mt-1 text-[13px] text-[#5B6472]">
-                  Remove all current topics while keeping your configured lanes and custom statuses intact.
+                  Remove all current topics while keeping your configured lanes, statuses, and authors intact.
                 </p>
                 {confirmClear ? (
                   <div className="mt-3 flex items-center gap-2.5">

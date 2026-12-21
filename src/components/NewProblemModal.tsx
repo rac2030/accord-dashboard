@@ -1,20 +1,26 @@
-import { Plus, X } from 'lucide-react';
-import React, { useState } from 'react';
+import { Plus, Trash2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { Lane, Priority, StatusOption } from '../types/dashboard';
+import { hasNewTopicDraftContent, NewTopicDraft } from '../utils/draftStorage';
 import { normalizeTag } from '../utils/markdownCodec';
 import { WysiwygMarkdownEditor } from './WysiwygMarkdownEditor';
 
 interface NewProblemModalProps {
   lanes: Lane[];
   statuses: StatusOption[];
+  authors: string[];
   defaultLaneId: string;
   allTags: string[];
+  initialDraft: NewTopicDraft | null;
+  onDraftChange: (draft: NewTopicDraft | null) => void;
+  onDiscardDraft: () => void;
   onClose: () => void;
   onCreate: (payload: {
     title: string;
     laneId: string;
     statusId: string;
     priority: Priority;
+    author?: string;
     tags: string[];
     statement: string;
   }) => void;
@@ -23,18 +29,91 @@ interface NewProblemModalProps {
 export const NewProblemModal: React.FC<NewProblemModalProps> = ({
   lanes,
   statuses,
+  authors,
   defaultLaneId,
   allTags,
+  initialDraft,
+  onDraftChange,
+  onDiscardDraft,
   onClose,
   onCreate,
 }) => {
-  const [title, setTitle] = useState('');
-  const [laneId, setLaneId] = useState(defaultLaneId || lanes[0]?.id || '');
-  const [statusId, setStatusId] = useState(statuses[0]?.id || '');
-  const [priority, setPriority] = useState<Priority>('medium');
-  const [tags, setTags] = useState<string[]>([]);
-  const [tagInput, setTagInput] = useState('');
-  const [statement, setStatement] = useState('');
+  const resolveLaneId = () => {
+    if (initialDraft?.laneId && lanes.some((l) => l.id === initialDraft.laneId)) {
+      return initialDraft.laneId;
+    }
+    if (defaultLaneId && lanes.some((l) => l.id === defaultLaneId)) {
+      return defaultLaneId;
+    }
+    return lanes[0]?.id || '';
+  };
+
+  const resolveStatusId = () => {
+    if (
+      initialDraft?.statusId &&
+      statuses.some((s) => s.id === initialDraft.statusId)
+    ) {
+      return initialDraft.statusId;
+    }
+    return statuses[0]?.id || '';
+  };
+
+  const resolveAuthor = () => {
+    if (initialDraft && typeof initialDraft.author === 'string') {
+      return initialDraft.author;
+    }
+    return authors[0] ?? '';
+  };
+
+  const [title, setTitle] = useState(initialDraft?.title ?? '');
+  const [laneId, setLaneId] = useState(resolveLaneId);
+  const [statusId, setStatusId] = useState(resolveStatusId);
+  const [priority, setPriority] = useState<Priority>(
+    initialDraft?.priority ?? 'medium'
+  );
+  const [author, setAuthor] = useState<string>(resolveAuthor);
+  const [tags, setTags] = useState<string[]>(initialDraft?.tags ?? []);
+  const [tagInput, setTagInput] = useState(initialDraft?.tagInput ?? '');
+  const [statement, setStatement] = useState(initialDraft?.statement ?? '');
+
+  const currentDraft: NewTopicDraft = {
+    title,
+    laneId,
+    statusId,
+    priority,
+    author,
+    tags,
+    tagInput,
+    statement,
+  };
+  const hasDraft = hasNewTopicDraftContent(currentDraft);
+
+  // Sync draft continuously so clicking outside or refreshing never loses input
+  useEffect(() => {
+    onDraftChange(hasDraft ? currentDraft : null);
+  }, [
+    title,
+    laneId,
+    statusId,
+    priority,
+    author,
+    tags,
+    tagInput,
+    statement,
+    hasDraft,
+    onDraftChange,
+  ]);
+
+  // Close on Escape (preserving draft)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const addTag = (raw: string) => {
     const cleaned = normalizeTag(raw);
@@ -60,10 +139,14 @@ export const NewProblemModal: React.FC<NewProblemModalProps> = ({
       laneId: laneId || lanes[0].id,
       statusId: statusId || statuses[0].id,
       priority,
+      author: author.trim() || undefined,
       tags: finalTags,
       statement: statement.trim(),
     });
   };
+
+  const authorOptions =
+    author && !authors.includes(author) ? [author, ...authors] : authors;
 
   const quickTags = allTags.filter((t) => !tags.includes(t)).slice(0, 6);
 
@@ -80,17 +163,30 @@ export const NewProblemModal: React.FC<NewProblemModalProps> = ({
         aria-labelledby="new-topic-heading"
         className="w-full max-w-[600px] max-h-[90vh] bg-white rounded-xl border border-[#DFE3E9] shadow-2xl flex flex-col overflow-hidden"
       >
-        <div className="shrink-0 px-6 py-4 border-b border-[#E2E5EA] flex items-center justify-between">
-          <h2
-            id="new-topic-heading"
-            className="font-[family-name:var(--font-display)] text-[17px] font-semibold text-[#14181F]"
-          >
-            New Topic
-          </h2>
+        <div className="shrink-0 px-6 py-4 border-b border-[#E2E5EA] flex items-center justify-between gap-3">
+          <div className="flex items-baseline gap-2.5 min-w-0">
+            <h2
+              id="new-topic-heading"
+              className="font-[family-name:var(--font-display)] text-[17px] font-semibold text-[#14181F]"
+            >
+              New Topic
+            </h2>
+            {hasDraft && (
+              <>
+                <span className="text-[#B8C0CC]" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-xs font-medium text-[#1F5E5B]">
+                  Draft saved
+                </span>
+              </>
+            )}
+          </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label="Close modal (keeps draft)"
+            title={hasDraft ? 'Close and keep draft' : 'Close'}
             className="p-1.5 text-[#647082] hover:text-[#14181F] hover:bg-[#EFF1F4] rounded-lg cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -118,7 +214,7 @@ export const NewProblemModal: React.FC<NewProblemModalProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div>
                 <label
                   htmlFor="new-topic-lane"
@@ -177,6 +273,28 @@ export const NewProblemModal: React.FC<NewProblemModalProps> = ({
                   <option value="high">High</option>
                   <option value="medium">Medium</option>
                   <option value="low">Low</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="new-topic-author"
+                  className="block text-xs font-medium text-[#4E5766] mb-1.5"
+                >
+                  Author
+                </label>
+                <select
+                  id="new-topic-author"
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  className="w-full h-9 px-2.5 text-[13px] bg-white border border-[#D5DAE2] rounded-lg text-[#14181F] focus:border-[#1F5E5B] focus:outline-none"
+                >
+                  {authorOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                  <option value="">Unassigned</option>
                 </select>
               </div>
             </div>
@@ -268,21 +386,36 @@ export const NewProblemModal: React.FC<NewProblemModalProps> = ({
             </div>
           </div>
 
-          <div className="shrink-0 px-6 py-3.5 border-t border-[#E2E5EA] bg-[#FAFBFD] flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-[13px] font-medium text-[#5B6472] hover:text-[#14181F] cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={!title.trim()}
-              className="px-4 py-2 text-[13px] font-semibold text-white bg-[#1F5E5B] hover:bg-[#174A47] disabled:opacity-45 rounded-lg transition-colors cursor-pointer"
-            >
-              Create Topic
-            </button>
+          <div className="shrink-0 px-6 py-3.5 border-t border-[#E2E5EA] bg-[#FAFBFD] flex items-center justify-between gap-2.5">
+            <div>
+              {hasDraft && (
+                <button
+                  type="button"
+                  onClick={onDiscardDraft}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[12.5px] font-medium text-[#647082] hover:text-[#B91C1C] transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Discard Draft</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 text-[13px] font-medium text-[#5B6472] hover:text-[#14181F] cursor-pointer"
+              >
+                {hasDraft ? 'Keep as Draft' : 'Cancel'}
+              </button>
+              <button
+                type="submit"
+                disabled={!title.trim()}
+                className="px-4 py-2 text-[13px] font-semibold text-white bg-[#1F5E5B] hover:bg-[#174A47] disabled:opacity-45 rounded-lg transition-colors cursor-pointer"
+              >
+                Create Topic
+              </button>
+            </div>
           </div>
         </form>
       </div>

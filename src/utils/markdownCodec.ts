@@ -81,6 +81,12 @@ export function serializeBoardToMarkdown(board: BoardData): string {
     lines.push(`    name: ${escapeYamlScalar(status.name)}`);
     lines.push(`    tone: ${status.tone}`);
   }
+  lines.push('authors:');
+  for (const author of board.authors) {
+    if (author.trim()) {
+      lines.push(`  - ${escapeYamlScalar(author)}`);
+    }
+  }
   lines.push('---');
   lines.push('');
   lines.push(`# ${board.title || 'Relationship Dashboard'}`);
@@ -106,6 +112,9 @@ export function serializeBoardToMarkdown(board: BoardData): string {
       lines.push(`### [id:${problem.id}] ${problem.title.replace(/\r?\n/g, ' ').trim()}`);
       lines.push(`- **Status**: ${statusName}`);
       lines.push(`- **Priority**: ${problem.priority}`);
+      if (problem.author && problem.author.trim()) {
+        lines.push(`- **Author**: ${problem.author.trim()}`);
+      }
       lines.push(`- **Tags**: ${tagsLine || 'none'}`);
       lines.push(`- **Created**: ${problem.createdAt}`);
       if (problem.updatedAt) {
@@ -121,9 +130,13 @@ export function serializeBoardToMarkdown(board: BoardData): string {
         lines.push('');
         for (const entry of problem.entries) {
           const parentPart = entry.parentId ? ` [parent:${entry.parentId}]` : '';
+          const authorPart =
+            entry.author && entry.author.trim()
+              ? ` [author:${entry.author.replace(/[\]\r\n]/g, '').trim()}]`
+              : '';
           const editedPart = entry.updatedAt ? ` [edited:${entry.updatedAt}]` : '';
           lines.push(
-            `##### [id:${entry.id}] [type:${entry.kind}]${parentPart} [time:${entry.createdAt}]${editedPart}`
+            `##### [id:${entry.id}] [type:${entry.kind}]${parentPart}${authorPart} [time:${entry.createdAt}]${editedPart}`
           );
           lines.push(entry.content.trim());
           lines.push('');
@@ -140,6 +153,8 @@ interface ParsedFrontmatter {
   updatedAt: string;
   lanes: Lane[];
   statuses: StatusOption[];
+  authors: string[];
+  hasAuthorsKey: boolean;
   body: string;
 }
 
@@ -152,6 +167,8 @@ function parseFrontmatter(markdown: string): ParsedFrontmatter {
       updatedAt: new Date().toISOString(),
       lanes: [],
       statuses: [],
+      authors: [],
+      hasAuthorsKey: false,
       body: normalized,
     };
   }
@@ -164,8 +181,10 @@ function parseFrontmatter(markdown: string): ParsedFrontmatter {
   let updatedAt = new Date().toISOString();
   const lanes: Lane[] = [];
   const statuses: StatusOption[] = [];
+  const authors: string[] = [];
+  let hasAuthorsKey = false;
 
-  let section: 'none' | 'lanes' | 'statuses' = 'none';
+  let section: 'none' | 'lanes' | 'statuses' | 'authors' = 'none';
   let currentLane: Partial<Lane> | null = null;
   let currentStatus: Partial<StatusOption> | null = null;
 
@@ -227,6 +246,14 @@ function parseFrontmatter(markdown: string): ParsedFrontmatter {
       continue;
     }
 
+    if (/^authors\s*:/.test(line)) {
+      flushLane();
+      flushStatus();
+      hasAuthorsKey = true;
+      section = 'authors';
+      continue;
+    }
+
     if (section === 'lanes') {
       const itemStart = line.match(/^\s*-\s+([a-zA-Z]+)\s*:\s*(.*)$/);
       if (itemStart) {
@@ -261,13 +288,21 @@ function parseFrontmatter(markdown: string): ParsedFrontmatter {
         if (key === 'name') currentStatus.name = unquoteYamlScalar(val);
         if (key === 'tone') currentStatus.tone = unquoteYamlScalar(val) as StatusTone;
       }
+    } else if (section === 'authors') {
+      const authorMatch = line.match(/^\s*-\s+(.+)$/);
+      if (authorMatch) {
+        const name = unquoteYamlScalar(authorMatch[1]);
+        if (name && !authors.includes(name)) {
+          authors.push(name);
+        }
+      }
     }
   }
 
   flushLane();
   flushStatus();
 
-  return { title, updatedAt, lanes, statuses, body };
+  return { title, updatedAt, lanes, statuses, authors, hasAuthorsKey, body };
 }
 
 /**
@@ -287,6 +322,18 @@ export function parseMarkdownToBoard(markdown: string): BoardData {
           { id: 'status-paused', name: 'Paused', tone: 'slate' },
           { id: 'status-needs-care', name: 'Needs Care', tone: 'crimson' },
         ];
+
+  const authors: string[] = fm.hasAuthorsKey
+    ? [...fm.authors]
+    : ['Partner A', 'Partner B'];
+
+  const ensureAuthor = (name: string): string => {
+    const clean = name.trim();
+    if (clean && !authors.includes(clean)) {
+      authors.push(clean);
+    }
+    return clean;
+  };
 
   const ensureLaneByName = (name: string): Lane => {
     const clean = name.trim();
@@ -406,17 +453,19 @@ export function parseMarkdownToBoard(markdown: string): BoardData {
 
     // Thread Entry heading
     const entryMatch = line.match(
-      /^#####\s+\[id:([^\]]+)\]\s+\[type:(comment|idea)\](?:\s+\[parent:([^\]]+)\])?\s+\[time:([^\]]+)\](?:\s+\[edited:([^\]]+)\])?\s*$/
+      /^#####\s+\[id:([^\]]+)\]\s+\[type:(comment|idea)\](?:\s+\[parent:([^\]]+)\])?(?:\s+\[author:([^\]]+)\])?\s+\[time:([^\]]+)\](?:\s+\[edited:([^\]]+)\])?\s*$/
     );
     if (currentProblem && entryMatch) {
       if (mode === 'statement') flushStatement();
       if (mode === 'entry') flushEntry();
+      const parsedAuthor = entryMatch[4] ? ensureAuthor(entryMatch[4]) : undefined;
       currentEntry = {
         id: entryMatch[1].trim(),
         kind: entryMatch[2] as EntryKind,
         parentId: entryMatch[3] ? entryMatch[3].trim() : null,
-        createdAt: entryMatch[4].trim(),
-        updatedAt: entryMatch[5] ? entryMatch[5].trim() : undefined,
+        author: parsedAuthor || undefined,
+        createdAt: entryMatch[5].trim(),
+        updatedAt: entryMatch[6] ? entryMatch[6].trim() : undefined,
         content: '',
       };
       mode = 'entry';
@@ -435,6 +484,14 @@ export function parseMarkdownToBoard(markdown: string): BoardData {
       if (priorityLine) {
         const p = priorityLine[1].trim().toLowerCase() as Priority;
         currentProblem.priority = VALID_PRIORITIES.includes(p) ? p : 'medium';
+        continue;
+      }
+      const authorLine = line.match(/^-\s+\*\*Author\*\*:\s*(.+)$/);
+      if (authorLine) {
+        const authorVal = ensureAuthor(authorLine[1]);
+        if (authorVal) {
+          currentProblem.author = authorVal;
+        }
         continue;
       }
       const tagsLine = line.match(/^-\s+\*\*Tags\*\*:\s*(.+)$/);
@@ -483,6 +540,7 @@ export function parseMarkdownToBoard(markdown: string): BoardData {
     updatedAt: fm.updatedAt || new Date().toISOString(),
     lanes,
     statuses,
+    authors,
     problems,
   };
 }

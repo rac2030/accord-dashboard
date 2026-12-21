@@ -19,6 +19,7 @@ export interface ThreadEntry {
   id: string;
   parentId: string | null;
   kind: EntryKind;
+  author?: string;
   content: string; // Pure Markdown
   createdAt: string; // ISO 8601 timestamp
   updatedAt?: string; // ISO 8601 timestamp
@@ -31,6 +32,7 @@ export interface ProblemItem {
   statement: string; // Pure Markdown
   statusId: string;
   priority: Priority;
+  author?: string;
   tags: string[];
   createdAt: string; // ISO 8601 timestamp
   updatedAt?: string; // ISO 8601 timestamp
@@ -42,6 +44,7 @@ export interface BoardData {
   updatedAt: string;
   lanes: Lane[];
   statuses: StatusOption[];
+  authors: string[];
   problems: ProblemItem[];
 }
 

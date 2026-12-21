@@ -33,6 +33,7 @@ function withFreshTimestamps(
     updatedAt: new Date().toISOString(),
     lanes: lanes.map((l) => ({ ...l })),
     statuses: statuses.map((s) => ({ ...s })),
+    authors: ['Partner A', 'Partner B'],
     problems: includeSamples
       ? problems.map((p) => ({
           ...p,

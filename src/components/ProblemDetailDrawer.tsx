@@ -17,6 +17,7 @@ import {
   StatusOption,
   ThreadEntry,
 } from '../types/dashboard';
+import { loadThreadDraft, saveThreadDraft } from '../utils/draftStorage';
 import { normalizeTag } from '../utils/markdownCodec';
 import { formatTimestamp } from '../utils/markdownHtml';
 import { MarkdownViewer } from './MarkdownViewer';
@@ -26,12 +27,16 @@ interface ProblemDetailDrawerProps {
   problem: ProblemItem;
   lanes: Lane[];
   statuses: StatusOption[];
+  authors: string[];
   allTags: string[];
   onClose: () => void;
   onUpdateProblem: (
     problemId: string,
     patch: Partial<
-      Pick<ProblemItem, 'title' | 'laneId' | 'statusId' | 'priority' | 'tags' | 'statement'>
+      Pick<
+        ProblemItem,
+        'title' | 'laneId' | 'statusId' | 'priority' | 'author' | 'tags' | 'statement'
+      >
     >,
     touchUpdated?: boolean
   ) => void;
@@ -40,7 +45,8 @@ interface ProblemDetailDrawerProps {
     problemId: string,
     kind: EntryKind,
     content: string,
-    parentId: string | null
+    parentId: string | null,
+    author?: string
   ) => void;
   onUpdateEntry: (problemId: string, entryId: string, content: string, kind: EntryKind) => void;
   onDeleteEntry: (problemId: string, entryId: string) => void;
@@ -50,6 +56,7 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
   problem,
   lanes,
   statuses,
+  authors,
   allTags,
   onClose,
   onUpdateProblem,
@@ -65,14 +72,37 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
   const [tagInput, setTagInput] = useState('');
   const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(false);
 
-  // Bottom top-level composer state
-  const [composerKind, setComposerKind] = useState<EntryKind>('comment');
-  const [composerContent, setComposerContent] = useState('');
+  const initialThreadDraft = loadThreadDraft(problem.id);
+  const defaultAuthor = authors[0] ?? '';
 
-  // Inline reply state
-  const [replyingToId, setReplyingToId] = useState<string | null>(null);
-  const [replyKind, setReplyKind] = useState<EntryKind>('comment');
-  const [replyContent, setReplyContent] = useState('');
+  // Bottom top-level composer state (restored from draft if present)
+  const [composerKind, setComposerKind] = useState<EntryKind>(
+    initialThreadDraft?.composerKind ?? 'comment'
+  );
+  const [composerContent, setComposerContent] = useState(
+    initialThreadDraft?.composerContent ?? ''
+  );
+  const [composerAuthor, setComposerAuthor] = useState(
+    initialThreadDraft?.composerAuthor !== undefined
+      ? initialThreadDraft.composerAuthor
+      : defaultAuthor
+  );
+
+  // Inline reply state (restored from draft if present)
+  const [replyingToId, setReplyingToId] = useState<string | null>(
+    initialThreadDraft?.replyingToId ?? null
+  );
+  const [replyKind, setReplyKind] = useState<EntryKind>(
+    initialThreadDraft?.replyKind ?? 'comment'
+  );
+  const [replyContent, setReplyContent] = useState(
+    initialThreadDraft?.replyContent ?? ''
+  );
+  const [replyAuthor, setReplyAuthor] = useState(
+    initialThreadDraft?.replyAuthor !== undefined
+      ? initialThreadDraft.replyAuthor
+      : defaultAuthor
+  );
 
   // Inline edit entry state
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
@@ -80,18 +110,49 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
   const [editingEntryKind, setEditingEntryKind] = useState<EntryKind>('comment');
   const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
 
-  // Reset local draft states when switching to a different problem
+  // Restore saved comment/reply drafts when switching to a different problem
   useEffect(() => {
+    const saved = loadThreadDraft(problem.id);
     setTitleDraft(problem.title);
     setStatementDraft(problem.statement);
     setEditingStatement(false);
     setConfirmDeleteTopic(false);
-    setReplyingToId(null);
-    setReplyContent('');
     setEditingEntryId(null);
     setConfirmDeleteEntryId(null);
-    setComposerContent('');
+    setComposerKind(saved?.composerKind ?? 'comment');
+    setComposerContent(saved?.composerContent ?? '');
+    setComposerAuthor(
+      saved?.composerAuthor !== undefined ? saved.composerAuthor : defaultAuthor
+    );
+    setReplyingToId(saved?.replyingToId ?? null);
+    setReplyKind(saved?.replyKind ?? 'comment');
+    setReplyContent(saved?.replyContent ?? '');
+    setReplyAuthor(
+      saved?.replyAuthor !== undefined ? saved.replyAuthor : defaultAuthor
+    );
   }, [problem.id]);
+
+  // Continuously save in-progress comment/reply drafts for this topic
+  useEffect(() => {
+    saveThreadDraft(problem.id, {
+      composerKind,
+      composerContent,
+      composerAuthor,
+      replyingToId,
+      replyKind,
+      replyContent,
+      replyAuthor,
+    });
+  }, [
+    problem.id,
+    composerKind,
+    composerContent,
+    composerAuthor,
+    replyingToId,
+    replyKind,
+    replyContent,
+    replyAuthor,
+  ]);
 
   // Keep synced if problem statement updates externally
   useEffect(() => {
@@ -152,13 +213,25 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
 
   const handleSubmitTopLevel = () => {
     if (!composerContent.trim()) return;
-    onAddEntry(problem.id, composerKind, composerContent.trim(), null);
+    onAddEntry(
+      problem.id,
+      composerKind,
+      composerContent.trim(),
+      null,
+      composerAuthor.trim() || undefined
+    );
     setComposerContent('');
   };
 
   const handleSubmitReply = (parentId: string) => {
     if (!replyContent.trim()) return;
-    onAddEntry(problem.id, replyKind, replyContent.trim(), parentId);
+    onAddEntry(
+      problem.id,
+      replyKind,
+      replyContent.trim(),
+      parentId,
+      replyAuthor.trim() || undefined
+    );
     setReplyContent('');
     setReplyingToId(null);
   };
@@ -200,6 +273,27 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
     ? STATUS_TONE_STYLES[currentStatus.tone]
     : STATUS_TONE_STYLES.slate;
 
+  const topicAuthorOptions = useMemo(() => {
+    if (problem.author && !authors.includes(problem.author)) {
+      return [problem.author, ...authors];
+    }
+    return authors;
+  }, [authors, problem.author]);
+
+  const composerAuthorOptions = useMemo(() => {
+    if (composerAuthor && !authors.includes(composerAuthor)) {
+      return [composerAuthor, ...authors];
+    }
+    return authors;
+  }, [authors, composerAuthor]);
+
+  const replyAuthorOptions = useMemo(() => {
+    if (replyAuthor && !authors.includes(replyAuthor)) {
+      return [replyAuthor, ...authors];
+    }
+    return authors;
+  }, [authors, replyAuthor]);
+
   const renderEntryNode = (entry: ThreadEntry, depth: number) => {
     const replies = childrenByParent.get(entry.id) ?? [];
     const isEditing = editingEntryId === entry.id;
@@ -231,6 +325,14 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                 )}
                 {entry.kind === 'idea' ? 'Idea' : 'Comment'}
               </span>
+              {entry.author && (
+                <>
+                  <span className="text-[#B8C0CC]" aria-hidden="true">
+                    ·
+                  </span>
+                  <span className="font-medium text-[#2B3340]">{entry.author}</span>
+                </>
+              )}
               <span className="text-[#B8C0CC]" aria-hidden="true">
                 ·
               </span>
@@ -373,22 +475,39 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
               aria-hidden="true"
             />
             <div className="rounded-lg border border-[#CFD6E0] bg-[#FAFBFD] p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]">
-                  {(['comment', 'idea'] as const).map((k) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setReplyKind(k)}
-                      className={`px-2.5 py-0.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                        replyKind === k
-                          ? 'bg-white text-[#14181F] shadow-xs'
-                          : 'text-[#5B6472] hover:text-[#14181F]'
-                      }`}
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <div className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]">
+                    {(['comment', 'idea'] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setReplyKind(k)}
+                        className={`px-2.5 py-0.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                          replyKind === k
+                            ? 'bg-white text-[#14181F] shadow-xs'
+                            : 'text-[#5B6472] hover:text-[#14181F]'
+                        }`}
+                      >
+                        {k === 'comment' ? 'Reply as Comment' : 'Reply as Idea'}
+                      </button>
+                    ))}
+                  </div>
+                  {replyAuthorOptions.length > 0 && (
+                    <select
+                      value={replyAuthor}
+                      onChange={(e) => setReplyAuthor(e.target.value)}
+                      aria-label="Reply author"
+                      className="h-7 px-2 text-xs font-medium bg-white border border-[#DFE3E9] rounded-md text-[#14181F] focus:border-[#1F5E5B] focus:outline-none cursor-pointer"
                     >
-                      {k === 'comment' ? 'Reply as Comment' : 'Reply as Idea'}
-                    </button>
-                  ))}
+                      {replyAuthorOptions.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                      <option value="">Unassigned</option>
+                    </select>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -533,8 +652,8 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
 
         {/* Scrollable Content Region */}
         <div className="flex-1 min-h-0 overflow-y-auto lane-scroll px-6 py-5 space-y-6">
-          {/* Structured Properties Row: Lane, Status, Priority */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Structured Properties Row: Lane, Status, Priority, Author */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label
                 htmlFor="detail-lane"
@@ -603,6 +722,34 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                 <option value="high">High</option>
                 <option value="medium">Medium</option>
                 <option value="low">Low</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="detail-author"
+                className="block text-[11.5px] font-medium text-[#5B6472] mb-1"
+              >
+                Author
+              </label>
+              <select
+                id="detail-author"
+                value={problem.author ?? ''}
+                onChange={(e) =>
+                  onUpdateProblem(
+                    problem.id,
+                    { author: e.target.value || undefined },
+                    true
+                  )
+                }
+                className="w-full h-9 px-2.5 text-[13px] font-medium bg-[#FAFBFD] border border-[#DFE3E9] rounded-lg text-[#14181F] focus:bg-white focus:border-[#1F5E5B] focus:outline-none cursor-pointer"
+              >
+                {topicAuthorOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+                <option value="">Unassigned</option>
               </select>
             </div>
           </div>
@@ -680,6 +827,16 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                 <h3 className="font-[family-name:var(--font-display)] text-[14.5px] font-semibold text-[#14181F]">
                   Problem Statement
                 </h3>
+                {problem.author && (
+                  <>
+                    <span className="text-[#B8C0CC]" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="text-[12px] font-medium text-[#344054]">
+                      by {problem.author}
+                    </span>
+                  </>
+                )}
                 <span className="text-[#B8C0CC]" aria-hidden="true">
                   ·
                 </span>
@@ -771,34 +928,51 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
 
         {/* Sticky Bottom WYSIWYG Composer for New Comment / Idea */}
         <div className="shrink-0 border-t border-[#E2E5EA] bg-[#FAFBFD] px-6 py-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-3">
-            <div
-              role="group"
-              aria-label="Entry type"
-              className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]"
-            >
-              <button
-                type="button"
-                onClick={() => setComposerKind('comment')}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
-                  composerKind === 'comment'
-                    ? 'bg-white text-[#14181F] shadow-xs'
-                    : 'text-[#5B6472] hover:text-[#14181F]'
-                }`}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div
+                role="group"
+                aria-label="Entry type"
+                className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]"
               >
-                Comment
-              </button>
-              <button
-                type="button"
-                onClick={() => setComposerKind('idea')}
-                className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
-                  composerKind === 'idea'
-                    ? 'bg-white text-[#1F5E5B] shadow-xs'
-                    : 'text-[#5B6472] hover:text-[#14181F]'
-                }`}
-              >
-                Idea
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setComposerKind('comment')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                    composerKind === 'comment'
+                      ? 'bg-white text-[#14181F] shadow-xs'
+                      : 'text-[#5B6472] hover:text-[#14181F]'
+                  }`}
+                >
+                  Comment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setComposerKind('idea')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                    composerKind === 'idea'
+                      ? 'bg-white text-[#1F5E5B] shadow-xs'
+                      : 'text-[#5B6472] hover:text-[#14181F]'
+                  }`}
+                >
+                  Idea
+                </button>
+              </div>
+              {composerAuthorOptions.length > 0 && (
+                <select
+                  value={composerAuthor}
+                  onChange={(e) => setComposerAuthor(e.target.value)}
+                  aria-label="Entry author"
+                  className="h-7 px-2 text-xs font-medium bg-white border border-[#DFE3E9] rounded-md text-[#14181F] focus:border-[#1F5E5B] focus:outline-none cursor-pointer"
+                >
+                  {composerAuthorOptions.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                  <option value="">Unassigned</option>
+                </select>
+              )}
             </div>
             <span className="text-[11px] font-mono text-[#7A8494]">
               Ctrl/Cmd + Enter to post

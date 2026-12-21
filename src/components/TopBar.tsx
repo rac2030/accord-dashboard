@@ -18,6 +18,7 @@ interface TopBarProps {
   onClearRecents: () => void;
   version: string;
   onOpenChangelog: () => void;
+  hasTopicDraft: boolean;
 }
 
 function formatParentDirectory(filePath?: string): string | null {
@@ -43,6 +44,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onClearRecents,
   version,
   onOpenChangelog,
+  hasTopicDraft,
 }) => {
   const [recentsOpen, setRecentsOpen] = useState(false);
   const recentsRef = useRef<HTMLDivElement>(null);
@@ -302,9 +304,10 @@ export const TopBar: React.FC<TopBarProps> = ({
         <button
           type="button"
           onClick={onNewTopic}
+          title={hasTopicDraft ? 'Resume your saved topic draft' : 'Create a new topic'}
           className="px-4 py-2 text-[13px] font-semibold text-white bg-[#1F5E5B] hover:bg-[#174A47] active:scale-[0.99] rounded-lg transition-all whitespace-nowrap shrink-0 cursor-pointer"
         >
-          New Topic
+          {hasTopicDraft ? 'Resume Draft' : 'New Topic'}
         </button>
       </div>
     </header>

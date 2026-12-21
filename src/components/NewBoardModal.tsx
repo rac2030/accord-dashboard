@@ -44,7 +44,7 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
   const [customFileName, setCustomFileName] = useState(BOARD_TEMPLATES[0].suggestedFileName);
   const [titleEditedManually, setTitleEditedManually] = useState(false);
   const [fileEditedManually, setFileEditedManually] = useState(false);
-  const [includeSamples, setIncludeSamples] = useState(true);
+  const [includeSamples, setIncludeSamples] = useState(false);
 
   const selectedTemplate: BoardTemplate =
     BOARD_TEMPLATES.find((t) => t.id === selectedId) ?? BOARD_TEMPLATES[0];
@@ -168,9 +168,7 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
                         </span>
                       </div>
                       <span className="font-mono tabular-nums text-[11px] text-[#647082] whitespace-nowrap shrink-0">
-                        {template.sampleCount === 0
-                          ? 'Blank'
-                          : `${template.sampleCount} examples`}
+                        {template.lanes.length} lanes
                       </span>
                     </div>
 
@@ -239,7 +237,7 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
                     className="w-4 h-4 accent-[#1F5E5B] rounded cursor-pointer"
                   />
                   <span>
-                    Include {selectedTemplate.sampleCount} starter example topics (uncheck for lanes &amp; statuses only)
+                    Fill with {selectedTemplate.sampleCount} demo items (leave unchecked for empty lanes only)
                   </span>
                 </label>
               )}
@@ -248,8 +246,11 @@ export const NewBoardModal: React.FC<NewBoardModalProps> = ({
 
           {/* Footer */}
           <div className="shrink-0 px-6 py-3.5 border-t border-[#E2E5EA] bg-[#FAFBFD] flex items-center justify-between gap-3">
-            <span className="text-xs text-[#647082] truncate">
-              {selectedTemplate.lanes.length} lanes · {selectedTemplate.statuses.length} statuses
+            <span className="text-xs text-[#647082] truncate font-mono tabular-nums">
+              {selectedTemplate.lanes.length} lanes · {selectedTemplate.statuses.length} statuses ·{' '}
+              {selectedTemplate.id !== 'empty' && includeSamples
+                ? `${selectedTemplate.sampleCount} demo items`
+                : 'Empty lanes'}
             </span>
             <div className="flex items-center gap-2.5 shrink-0">
               <button

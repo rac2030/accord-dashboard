@@ -93,7 +93,7 @@ export const ProblemCard: React.FC<ProblemCardProps> = ({
           </span>
         </div>
 
-        {/* Clean unboxed metadata row: Priority · Status · Timestamp */}
+        {/* Clean unboxed metadata row: Priority · Status · Author · Timestamp */}
         <div className="mt-1.5 flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-[12px]">
           <span className={`font-semibold ${priorityMeta.textClass}`}>
             {priorityMeta.label}
@@ -104,6 +104,19 @@ export const ProblemCard: React.FC<ProblemCardProps> = ({
           <span className={`font-medium ${statusTone.textClass}`}>
             {status?.name ?? 'Open'}
           </span>
+          {problem.author && (
+            <>
+              <span className="text-[#B8C0CC]" aria-hidden="true">
+                ·
+              </span>
+              <span
+                className="font-medium text-[#344054] truncate max-w-[120px]"
+                title={`Author: ${problem.author}`}
+              >
+                {problem.author}
+              </span>
+            </>
+          )}
           <span className="text-[#B8C0CC]" aria-hidden="true">
             ·
           </span>

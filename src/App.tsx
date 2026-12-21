@@ -20,6 +20,12 @@ import {
   StatusOption,
 } from './types/dashboard';
 import {
+  hasNewTopicDraftContent,
+  loadNewTopicDraft,
+  NewTopicDraft,
+  saveNewTopicDraft,
+} from './utils/draftStorage';
+import {
   cacheMarkdownLocally,
   canUseNativeFilePicker,
   clearBrowserRecents,
@@ -115,6 +121,9 @@ export default function App() {
   const [sourceOpen, setSourceOpen] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [newBoardOpen, setNewBoardOpen] = useState(false);
+  const [newTopicDraft, setNewTopicDraft] = useState<NewTopicDraft | null>(() =>
+    loadNewTopicDraft()
+  );
 
   // Inline quick add lane at right end of board
   const [addingQuickLane, setAddingQuickLane] = useState(false);
@@ -594,10 +603,11 @@ export default function App() {
         const statusName = statusesById.get(problem.statusId)?.name ?? '';
         const laneName = lanesById.get(problem.laneId)?.name ?? '';
         const threadText = problem.entries
-          .map((e) => markdownToPlainText(e.content))
+          .map((e) => `${e.author ?? ''} ${markdownToPlainText(e.content)}`)
           .join(' ');
         const haystack = [
           problem.title,
+          problem.author ?? '',
           markdownToPlainText(problem.statement),
           threadText,
           problem.tags.join(' '),
@@ -637,10 +647,12 @@ export default function App() {
     laneId: string;
     statusId: string;
     priority: Priority;
+    author?: string;
     tags: string[];
     statement: string;
   }) => {
     const now = new Date().toISOString();
+    const author = payload.author?.trim() || undefined;
     const created: ProblemItem = {
       id: createId('prob'),
       laneId: payload.laneId,
@@ -648,6 +660,7 @@ export default function App() {
       statement: payload.statement,
       statusId: payload.statusId,
       priority: payload.priority,
+      ...(author ? { author } : {}),
       tags: payload.tags,
       createdAt: now,
       entries: [],
@@ -656,14 +669,38 @@ export default function App() {
       ...prev,
       problems: [created, ...prev.problems],
     }));
+    setNewTopicDraft(null);
+    saveNewTopicDraft(null);
     setNewTopicLaneId(null);
     setSelectedProblemId(created.id);
   };
 
+  const handleNewTopicDraftChange = useCallback((draft: NewTopicDraft | null) => {
+    setNewTopicDraft(draft);
+    saveNewTopicDraft(draft);
+  }, []);
+
+  const handleCloseNewTopicModal = useCallback(() => {
+    setNewTopicLaneId(null);
+    if (hasNewTopicDraftContent(newTopicDraft)) {
+      showNotice('Draft saved');
+    }
+  }, [newTopicDraft, showNotice]);
+
+  const handleDiscardNewTopicDraft = useCallback(() => {
+    setNewTopicDraft(null);
+    saveNewTopicDraft(null);
+    setNewTopicLaneId(null);
+    showNotice('Draft discarded');
+  }, [showNotice]);
+
   const handleUpdateProblem = (
     problemId: string,
     patch: Partial<
-      Pick<ProblemItem, 'title' | 'laneId' | 'statusId' | 'priority' | 'tags' | 'statement'>
+      Pick<
+        ProblemItem,
+        'title' | 'laneId' | 'statusId' | 'priority' | 'author' | 'tags' | 'statement'
+      >
     >,
     touchUpdated = false
   ) => {
@@ -694,9 +731,11 @@ export default function App() {
     problemId: string,
     kind: EntryKind,
     content: string,
-    parentId: string | null
+    parentId: string | null,
+    author?: string
   ) => {
     const now = new Date().toISOString();
+    const cleanedAuthor = author?.trim() || undefined;
     updateBoard((prev) => ({
       ...prev,
       problems: prev.problems.map((p) =>
@@ -710,6 +749,7 @@ export default function App() {
                   parentId,
                   kind,
                   content,
+                  ...(cleanedAuthor ? { author: cleanedAuthor } : {}),
                   createdAt: now,
                 },
               ],
@@ -804,6 +844,29 @@ export default function App() {
       problems: prev.problems.map((p) =>
         reassignMap[p.statusId] ? { ...p, statusId: reassignMap[p.statusId] } : p
       ),
+    }));
+  };
+
+  const handleSaveAuthorsConfig = (
+    nextAuthors: string[],
+    renameMap: Record<string, string>
+  ) => {
+    const hasRenames = Object.keys(renameMap).length > 0;
+    updateBoard((prev) => ({
+      ...prev,
+      authors: nextAuthors,
+      problems: hasRenames
+        ? prev.problems.map((p) => ({
+            ...p,
+            author:
+              p.author && renameMap[p.author] ? renameMap[p.author] : p.author,
+            entries: p.entries.map((entry) =>
+              entry.author && renameMap[entry.author]
+                ? { ...entry, author: renameMap[entry.author] }
+                : entry
+            ),
+          }))
+        : prev.problems,
     }));
   };
 
@@ -950,6 +1013,7 @@ export default function App() {
         onClearRecents={() => void handleClearRecents()}
         version={__APP_VERSION__}
         onOpenChangelog={() => setChangelogOpen(true)}
+        hasTopicDraft={hasNewTopicDraftContent(newTopicDraft)}
       />
 
       {/* Always-visible Search & Filter Toolbar */}
@@ -1062,9 +1126,11 @@ export default function App() {
       {/* Threaded Problem Detail Slide-Over Drawer */}
       {selectedProblem && (
         <ProblemDetailDrawer
+          key={selectedProblem.id}
           problem={selectedProblem}
           lanes={board.lanes}
           statuses={board.statuses}
+          authors={board.authors}
           allTags={allTagNames}
           onClose={() => setSelectedProblemId(null)}
           onUpdateProblem={handleUpdateProblem}
@@ -1080,14 +1146,18 @@ export default function App() {
         <NewProblemModal
           lanes={board.lanes}
           statuses={board.statuses}
+          authors={board.authors}
           defaultLaneId={newTopicLaneId}
           allTags={allTagNames}
-          onClose={() => setNewTopicLaneId(null)}
+          initialDraft={newTopicDraft}
+          onDraftChange={handleNewTopicDraftChange}
+          onDiscardDraft={handleDiscardNewTopicDraft}
+          onClose={handleCloseNewTopicModal}
           onCreate={handleCreateProblem}
         />
       )}
 
-      {/* Board Configuration Modal (Lanes & Custom Statuses) */}
+      {/* Board Configuration Modal (Lanes, Statuses & Authors) */}
       {configOpen && (
         <BoardConfigModal
           board={board}
@@ -1095,6 +1165,7 @@ export default function App() {
           onUpdateTitle={(title) => updateBoard((prev) => ({ ...prev, title }))}
           onSaveLanes={handleSaveLanesConfig}
           onSaveStatuses={handleSaveStatusesConfig}
+          onSaveAuthors={handleSaveAuthorsConfig}
           onClearAllTopics={() => {
             updateBoard((prev) => ({ ...prev, problems: [] }));
             setSelectedProblemId(null);
