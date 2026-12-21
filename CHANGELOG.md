@@ -3,6 +3,12 @@
 All notable changes to Accord are documented in this file.
 Versions follow [Semantic Versioning](https://semver.org/) and are generated automatically from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.5.0] - 2026-12-21
+
+### Features
+
+- **entries**: add question entry kind with open/closed states (`e95d4c1`)
+
 ## [0.4.0] - 2026-12-21
 
 ### Features
