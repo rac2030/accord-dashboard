@@ -1,6 +1,6 @@
 [package]
 name = "accord"
-version = "0.3.0"
+version = "0.4.0"
 description = "Accord — Relationship Dashboard"
 authors = ["Accord"]
 edition = "2021"

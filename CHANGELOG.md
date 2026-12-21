@@ -3,6 +3,12 @@
 All notable changes to Accord are documented in this file.
 Versions follow [Semantic Versioning](https://semver.org/) and are generated automatically from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [0.4.0] - 2026-12-21
+
+### Features
+
+- **dashboard**: add support for topic authors and drafts (`9753710`)
+
 ## [0.3.0] - 2026-12-20
 
 ### Features
