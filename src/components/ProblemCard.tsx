@@ -1,4 +1,4 @@
-import { GripVertical } from 'lucide-react';
+import { GripVertical, HelpCircle } from 'lucide-react';
 import React, { useMemo } from 'react';
 import {
   PRIORITY_META,
@@ -47,6 +47,19 @@ export const ProblemCard: React.FC<ProblemCardProps> = ({
 
   const entryCount = problem.entries.length;
   const ideaCount = problem.entries.filter((e) => e.kind === 'idea').length;
+  const openQuestions = useMemo(
+    () =>
+      problem.entries.filter(
+        (e) => e.kind === 'question' && (e.questionState ?? 'open') === 'open'
+      ),
+    [problem.entries]
+  );
+  const openQuestionCount = openQuestions.length;
+  const hasOpenQuestion = openQuestionCount > 0;
+  const latestOpenQuestionPreview = useMemo(() => {
+    if (openQuestions.length === 0) return '';
+    return markdownToPlainText(openQuestions[openQuestions.length - 1].content);
+  }, [openQuestions]);
 
   return (
     <div className="relative">
@@ -71,11 +84,13 @@ export const ProblemCard: React.FC<ProblemCardProps> = ({
             onSelect(problem.id);
           }
         }}
-        className={`group rounded-lg bg-white border p-3.5 transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5E5B] ${
-          isDragging ? 'opacity-40 scale-[0.98]' : 'opacity-100'
-        } ${
+        className={`group rounded-lg border p-3.5 transition-all cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1F5E5B] ${
+          hasOpenQuestion ? 'bg-[#FFFDF7]' : 'bg-white'
+        } ${isDragging ? 'opacity-40 scale-[0.98]' : 'opacity-100'} ${
           isSelected
             ? 'border-[#1F5E5B] ring-1 ring-[#1F5E5B]/25'
+            : hasOpenQuestion
+            ? 'border-[#E5BC7A] hover:border-[#D49E48]'
             : 'border-[#DFE3E9] hover:border-[#BCC4D0]'
         }`}
       >
@@ -132,8 +147,39 @@ export const ProblemCard: React.FC<ProblemCardProps> = ({
           </p>
         )}
 
+        {/* Open question highlight row */}
+        {hasOpenQuestion && (
+          <div
+            className="mt-2.5 px-2.5 py-1.5 rounded-md bg-[#FEF3DC]/80 border border-[#F2D59F] flex items-center gap-1.5 text-[12px] text-[#92400E] min-w-0"
+            title={
+              latestOpenQuestionPreview
+                ? `Open question: ${latestOpenQuestionPreview}`
+                : 'Has an open question'
+            }
+          >
+            <HelpCircle
+              className="w-3.5 h-3.5 shrink-0 text-[#B45309]"
+              aria-hidden="true"
+            />
+            <span className="font-semibold whitespace-nowrap shrink-0">
+              {openQuestionCount === 1
+                ? 'Open question'
+                : `${openQuestionCount} open questions`}
+            </span>
+            {latestOpenQuestionPreview && (
+              <span className="text-[#9A5B13] truncate min-w-0">
+                — {latestOpenQuestionPreview}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Footer: unboxed clickable #tags + tabular thread count */}
-        <div className="mt-3 pt-2.5 border-t border-[#EFF1F4] flex items-center justify-between gap-2 text-[11.5px]">
+        <div
+          className={`mt-3 pt-2.5 border-t flex items-center justify-between gap-2 text-[11.5px] ${
+            hasOpenQuestion ? 'border-[#F3E2BE]' : 'border-[#EFF1F4]'
+          }`}
+        >
           <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 min-w-0">
             {problem.tags.length > 0 ? (
               problem.tags.slice(0, 4).map((tag) => {

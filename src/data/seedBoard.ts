@@ -75,9 +75,20 @@ export function createSeedBoard(): BoardData {
             id: 'entry-h1',
             parentId: null,
             kind: 'idea',
+            author: 'Partner B',
             content:
               'Alternate which family gets the main holiday eve each year, and reserve **at least two full days** back home before work resumes.',
             createdAt: '2026-12-16T21:14:00.000Z',
+          },
+          {
+            id: 'entry-h2',
+            parentId: null,
+            kind: 'question',
+            questionState: 'open',
+            author: 'Partner A',
+            content:
+              'Would you prefer driving up on Dec 23 evening or leaving early morning on Dec 24?',
+            createdAt: '2026-12-17T09:40:00.000Z',
           },
         ],
       },

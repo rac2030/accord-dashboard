@@ -17,6 +17,7 @@ import {
   Lane,
   Priority,
   ProblemItem,
+  QuestionState,
   StatusOption,
 } from './types/dashboard';
 import {
@@ -603,7 +604,14 @@ export default function App() {
         const statusName = statusesById.get(problem.statusId)?.name ?? '';
         const laneName = lanesById.get(problem.laneId)?.name ?? '';
         const threadText = problem.entries
-          .map((e) => `${e.author ?? ''} ${markdownToPlainText(e.content)}`)
+          .map(
+            (e) =>
+              `${e.author ?? ''} ${
+                e.kind === 'question'
+                  ? `question ${e.questionState ?? 'open'}`
+                  : e.kind
+              } ${markdownToPlainText(e.content)}`
+          )
           .join(' ');
         const haystack = [
           problem.title,
@@ -748,6 +756,9 @@ export default function App() {
                   id: createId('entry'),
                   parentId,
                   kind,
+                  ...(kind === 'question'
+                    ? { questionState: 'open' as QuestionState }
+                    : {}),
                   content,
                   ...(cleanedAuthor ? { author: cleanedAuthor } : {}),
                   createdAt: now,
@@ -763,7 +774,8 @@ export default function App() {
     problemId: string,
     entryId: string,
     content: string,
-    kind: EntryKind
+    kind: EntryKind,
+    questionState?: QuestionState
   ) => {
     const now = new Date().toISOString();
     updateBoard((prev) => ({
@@ -772,11 +784,46 @@ export default function App() {
         p.id === problemId
           ? {
               ...p,
-              entries: p.entries.map((entry) =>
-                entry.id === entryId
-                  ? { ...entry, content, kind, updatedAt: now }
-                  : entry
-              ),
+              entries: p.entries.map((entry) => {
+                if (entry.id !== entryId) return entry;
+                const nextEntry = {
+                  ...entry,
+                  content,
+                  kind,
+                  updatedAt: now,
+                };
+                if (kind === 'question') {
+                  nextEntry.questionState =
+                    questionState ?? entry.questionState ?? 'open';
+                } else {
+                  delete nextEntry.questionState;
+                }
+                return nextEntry;
+              }),
+            }
+          : p
+      ),
+    }));
+  };
+
+  const handleToggleQuestionState = (problemId: string, entryId: string) => {
+    const now = new Date().toISOString();
+    updateBoard((prev) => ({
+      ...prev,
+      problems: prev.problems.map((p) =>
+        p.id === problemId
+          ? {
+              ...p,
+              entries: p.entries.map((entry) => {
+                if (entry.id !== entryId || entry.kind !== 'question') return entry;
+                const nextState: QuestionState =
+                  (entry.questionState ?? 'open') === 'open' ? 'closed' : 'open';
+                return {
+                  ...entry,
+                  questionState: nextState,
+                  updatedAt: now,
+                };
+              }),
             }
           : p
       ),
@@ -1137,6 +1184,7 @@ export default function App() {
           onDeleteProblem={handleDeleteProblem}
           onAddEntry={handleAddEntry}
           onUpdateEntry={handleUpdateEntry}
+          onToggleQuestionState={handleToggleQuestionState}
           onDeleteEntry={handleDeleteEntry}
         />
       )}

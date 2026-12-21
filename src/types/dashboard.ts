@@ -2,7 +2,9 @@ export type Priority = 'high' | 'medium' | 'low';
 
 export type StatusTone = 'spruce' | 'amber' | 'crimson' | 'slate' | 'emerald' | 'indigo';
 
-export type EntryKind = 'comment' | 'idea';
+export type EntryKind = 'comment' | 'idea' | 'question';
+
+export type QuestionState = 'open' | 'closed';
 
 export interface Lane {
   id: string;
@@ -19,6 +21,7 @@ export interface ThreadEntry {
   id: string;
   parentId: string | null;
   kind: EntryKind;
+  questionState?: QuestionState;
   author?: string;
   content: string; // Pure Markdown
   createdAt: string; // ISO 8601 timestamp

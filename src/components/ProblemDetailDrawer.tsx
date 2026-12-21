@@ -1,5 +1,7 @@
 import {
+  CheckCircle2,
   CornerDownRight,
+  HelpCircle,
   Lightbulb,
   MessageSquare,
   Pencil,
@@ -13,6 +15,7 @@ import {
   Lane,
   Priority,
   ProblemItem,
+  QuestionState,
   STATUS_TONE_STYLES,
   StatusOption,
   ThreadEntry,
@@ -48,7 +51,14 @@ interface ProblemDetailDrawerProps {
     parentId: string | null,
     author?: string
   ) => void;
-  onUpdateEntry: (problemId: string, entryId: string, content: string, kind: EntryKind) => void;
+  onUpdateEntry: (
+    problemId: string,
+    entryId: string,
+    content: string,
+    kind: EntryKind,
+    questionState?: QuestionState
+  ) => void;
+  onToggleQuestionState: (problemId: string, entryId: string) => void;
   onDeleteEntry: (problemId: string, entryId: string) => void;
 }
 
@@ -63,6 +73,7 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
   onDeleteProblem,
   onAddEntry,
   onUpdateEntry,
+  onToggleQuestionState,
   onDeleteEntry,
 }) => {
   const [titleDraft, setTitleDraft] = useState(problem.title);
@@ -108,6 +119,8 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [editingEntryDraft, setEditingEntryDraft] = useState('');
   const [editingEntryKind, setEditingEntryKind] = useState<EntryKind>('comment');
+  const [editingEntryQuestionState, setEditingEntryQuestionState] =
+    useState<QuestionState>('open');
   const [confirmDeleteEntryId, setConfirmDeleteEntryId] = useState<string | null>(null);
 
   // Restore saved comment/reply drafts when switching to a different problem
@@ -238,7 +251,13 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
 
   const handleSaveEntryEdit = (entryId: string) => {
     if (!editingEntryDraft.trim()) return;
-    onUpdateEntry(problem.id, entryId, editingEntryDraft.trim(), editingEntryKind);
+    onUpdateEntry(
+      problem.id,
+      entryId,
+      editingEntryDraft.trim(),
+      editingEntryKind,
+      editingEntryKind === 'question' ? editingEntryQuestionState : undefined
+    );
     setEditingEntryId(null);
   };
 
@@ -294,11 +313,21 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
     return authors;
   }, [authors, replyAuthor]);
 
+  const openQuestionCount = useMemo(
+    () =>
+      problem.entries.filter(
+        (e) => e.kind === 'question' && (e.questionState ?? 'open') === 'open'
+      ).length,
+    [problem.entries]
+  );
+
   const renderEntryNode = (entry: ThreadEntry, depth: number) => {
     const replies = childrenByParent.get(entry.id) ?? [];
     const isEditing = editingEntryId === entry.id;
     const isReplying = replyingToId === entry.id;
     const isConfirmingDelete = confirmDeleteEntryId === entry.id;
+    const isQuestion = entry.kind === 'question';
+    const isQuestionOpen = isQuestion && (entry.questionState ?? 'open') === 'open';
 
     return (
       <div key={entry.id} className={depth > 0 ? 'relative pl-4 mt-3' : 'mt-4 first:mt-0'}>
@@ -309,22 +338,59 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
           />
         )}
 
-        <article className="rounded-lg border border-[#E5E8EE] bg-white px-4 py-3">
-          {/* Entry Header: Kind · Exact Timestamp · Actions */}
+        <article
+          className={`rounded-lg border px-4 py-3 transition-colors ${
+            isQuestionOpen
+              ? 'border-[#E9C48A] bg-[#FFFDF7]'
+              : 'border-[#E5E8EE] bg-white'
+          }`}
+        >
+          {/* Entry Header: Kind · Question State · Author · Exact Timestamp · Actions */}
           <div className="flex items-center justify-between gap-3 mb-2">
             <div className="flex items-center flex-wrap gap-x-2 gap-y-0.5 text-[12px]">
               <span
                 className={`inline-flex items-center gap-1 font-semibold ${
-                  entry.kind === 'idea' ? 'text-[#1F5E5B]' : 'text-[#344054]'
+                  entry.kind === 'idea'
+                    ? 'text-[#1F5E5B]'
+                    : isQuestion
+                    ? isQuestionOpen
+                      ? 'text-[#B45309]'
+                      : 'text-[#15803D]'
+                    : 'text-[#344054]'
                 }`}
               >
                 {entry.kind === 'idea' ? (
                   <Lightbulb className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : isQuestion ? (
+                  <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
                 ) : (
                   <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
-                {entry.kind === 'idea' ? 'Idea' : 'Comment'}
+                {entry.kind === 'idea'
+                  ? 'Idea'
+                  : isQuestion
+                  ? 'Question'
+                  : 'Comment'}
               </span>
+              {isQuestion && (
+                <>
+                  <span className="text-[#B8C0CC]" aria-hidden="true">
+                    ·
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1 ${
+                      isQuestionOpen
+                        ? 'font-semibold text-[#B45309]'
+                        : 'font-medium text-[#15803D]'
+                    }`}
+                  >
+                    {!isQuestionOpen && (
+                      <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                    )}
+                    {isQuestionOpen ? 'Open' : 'Closed'}
+                  </span>
+                </>
+              )}
               {entry.author && (
                 <>
                   <span className="text-[#B8C0CC]" aria-hidden="true">
@@ -356,6 +422,24 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
 
             {!isEditing && (
               <div className="flex items-center gap-2 text-[12px] text-[#647082] shrink-0">
+                {isQuestion && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleQuestionState(problem.id, entry.id)}
+                    title={
+                      isQuestionOpen
+                        ? 'Mark this question as closed'
+                        : 'Reopen this question'
+                    }
+                    className={`transition-colors cursor-pointer ${
+                      isQuestionOpen
+                        ? 'font-medium text-[#1F5E5B] hover:underline'
+                        : 'text-[#647082] hover:text-[#B45309]'
+                    }`}
+                  >
+                    {isQuestionOpen ? 'Close' : 'Reopen'}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -378,6 +462,7 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                     setEditingEntryId(entry.id);
                     setEditingEntryDraft(entry.content);
                     setEditingEntryKind(entry.kind);
+                    setEditingEntryQuestionState(entry.questionState ?? 'open');
                     setConfirmDeleteEntryId(null);
                   }}
                   className="hover:text-[#14181F] transition-colors cursor-pointer"
@@ -420,23 +505,55 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
           {/* Entry Body or Inline WYSIWYG Editor */}
           {isEditing ? (
             <div className="space-y-2.5 mt-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <div className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]">
-                  {(['comment', 'idea'] as const).map((k) => (
+                  {(['comment', 'idea', 'question'] as const).map((k) => (
                     <button
                       key={k}
                       type="button"
                       onClick={() => setEditingEntryKind(k)}
                       className={`px-2.5 py-0.5 text-xs font-medium rounded transition-colors cursor-pointer ${
                         editingEntryKind === k
-                          ? 'bg-white text-[#14181F] shadow-xs'
+                          ? k === 'question'
+                            ? 'bg-white text-[#B45309] shadow-xs'
+                            : k === 'idea'
+                            ? 'bg-white text-[#1F5E5B] shadow-xs'
+                            : 'bg-white text-[#14181F] shadow-xs'
                           : 'text-[#5B6472] hover:text-[#14181F]'
                       }`}
                     >
-                      {k === 'comment' ? 'Comment' : 'Idea'}
+                      {k === 'comment'
+                        ? 'Comment'
+                        : k === 'idea'
+                        ? 'Idea'
+                        : 'Question'}
                     </button>
                   ))}
                 </div>
+                {editingEntryKind === 'question' && (
+                  <div
+                    role="group"
+                    aria-label="Question state"
+                    className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]"
+                  >
+                    {(['open', 'closed'] as const).map((stateOption) => (
+                      <button
+                        key={stateOption}
+                        type="button"
+                        onClick={() => setEditingEntryQuestionState(stateOption)}
+                        className={`px-2.5 py-0.5 text-xs font-medium rounded transition-colors cursor-pointer ${
+                          editingEntryQuestionState === stateOption
+                            ? stateOption === 'open'
+                              ? 'bg-white text-[#B45309] shadow-xs'
+                              : 'bg-white text-[#15803D] shadow-xs'
+                            : 'text-[#5B6472] hover:text-[#14181F]'
+                        }`}
+                      >
+                        {stateOption === 'open' ? 'Open' : 'Closed'}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <WysiwygMarkdownEditor
                 value={editingEntryDraft}
@@ -478,18 +595,26 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <div className="flex items-center gap-2 flex-wrap">
                   <div className="inline-flex items-center p-0.5 bg-[#EFF1F4] rounded-md border border-[#E2E5EA]">
-                    {(['comment', 'idea'] as const).map((k) => (
+                    {(['comment', 'idea', 'question'] as const).map((k) => (
                       <button
                         key={k}
                         type="button"
                         onClick={() => setReplyKind(k)}
                         className={`px-2.5 py-0.5 text-xs font-medium rounded transition-colors cursor-pointer ${
                           replyKind === k
-                            ? 'bg-white text-[#14181F] shadow-xs'
+                            ? k === 'question'
+                              ? 'bg-white text-[#B45309] shadow-xs'
+                              : k === 'idea'
+                              ? 'bg-white text-[#1F5E5B] shadow-xs'
+                              : 'bg-white text-[#14181F] shadow-xs'
                             : 'text-[#5B6472] hover:text-[#14181F]'
                         }`}
                       >
-                        {k === 'comment' ? 'Reply as Comment' : 'Reply as Idea'}
+                        {k === 'comment'
+                          ? 'Comment'
+                          : k === 'idea'
+                          ? 'Idea'
+                          : 'Question'}
                       </button>
                     ))}
                   </div>
@@ -521,14 +646,22 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
               <WysiwygMarkdownEditor
                 value={replyContent}
                 onChange={setReplyContent}
-                placeholder="Write a threaded reply…"
+                placeholder={
+                  replyKind === 'question'
+                    ? 'Ask a follow-up question…'
+                    : replyKind === 'idea'
+                    ? 'Propose an idea in reply…'
+                    : 'Write a threaded reply…'
+                }
                 minHeightClass="min-h-[76px]"
                 autoFocus
                 onSubmitShortcut={() => handleSubmitReply(entry.id)}
               />
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[#7A8494]">
-                  Timestamp recorded automatically
+                  {replyKind === 'question'
+                    ? 'Created as an open question'
+                    : 'Timestamp recorded automatically'}
                 </span>
                 <div className="flex items-center gap-2">
                   <button
@@ -544,7 +677,7 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                     onClick={() => handleSubmitReply(entry.id)}
                     className="px-3 py-1.5 text-xs font-semibold text-white bg-[#1F5E5B] hover:bg-[#174A47] disabled:opacity-45 rounded-md transition-colors cursor-pointer"
                   >
-                    Post Reply
+                    {replyKind === 'question' ? 'Ask Question' : 'Post Reply'}
                   </button>
                 </div>
               </div>
@@ -902,22 +1035,36 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
             )}
           </section>
 
-          {/* Threaded Comments & Ideas */}
+          {/* Threaded Comments, Ideas & Questions */}
           <section className="pt-5 border-t border-[#E8EBF0]">
             <div className="flex items-center justify-between gap-3 mb-3">
               <h3 className="font-[family-name:var(--font-display)] text-[14.5px] font-semibold text-[#14181F]">
                 Discussion Thread
               </h3>
-              <span className="font-mono tabular-nums text-[12px] text-[#647082]">
-                {problem.entries.length}{' '}
-                {problem.entries.length === 1 ? 'entry' : 'entries'}
-              </span>
+              <div className="flex items-center gap-2 text-[12px]">
+                {openQuestionCount > 0 && (
+                  <>
+                    <span className="inline-flex items-center gap-1 font-semibold text-[#B45309]">
+                      <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      {openQuestionCount} open{' '}
+                      {openQuestionCount === 1 ? 'question' : 'questions'}
+                    </span>
+                    <span className="text-[#B8C0CC]" aria-hidden="true">
+                      ·
+                    </span>
+                  </>
+                )}
+                <span className="font-mono tabular-nums text-[#647082]">
+                  {problem.entries.length}{' '}
+                  {problem.entries.length === 1 ? 'entry' : 'entries'}
+                </span>
+              </div>
             </div>
 
             {rootEntries.length === 0 ? (
               <div className="py-8 px-4 text-center rounded-lg border border-dashed border-[#D8DEE6]">
                 <p className="text-[13px] text-[#647082]">
-                  No comments or ideas logged yet. Add a reflection or suggestion below.
+                  No comments, ideas, or questions logged yet. Add a reflection, suggestion, or question below.
                 </p>
               </div>
             ) : (
@@ -926,7 +1073,7 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
           </section>
         </div>
 
-        {/* Sticky Bottom WYSIWYG Composer for New Comment / Idea */}
+        {/* Sticky Bottom WYSIWYG Composer for New Comment / Idea / Question */}
         <div className="shrink-0 border-t border-[#E2E5EA] bg-[#FAFBFD] px-6 py-4 space-y-2.5">
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -957,6 +1104,17 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
                 >
                   Idea
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setComposerKind('question')}
+                  className={`px-2.5 py-1 text-xs font-medium rounded transition-colors cursor-pointer ${
+                    composerKind === 'question'
+                      ? 'bg-white text-[#B45309] shadow-xs'
+                      : 'text-[#5B6472] hover:text-[#14181F]'
+                  }`}
+                >
+                  Question
+                </button>
               </div>
               {composerAuthorOptions.length > 0 && (
                 <select
@@ -983,7 +1141,9 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
             value={composerContent}
             onChange={setComposerContent}
             placeholder={
-              composerKind === 'idea'
+              composerKind === 'question'
+                ? 'Ask an open question to resolve together…'
+                : composerKind === 'idea'
                 ? 'Propose an experiment, habit, or way forward…'
                 : 'Add a timestamped reflection or update…'
             }
@@ -998,7 +1158,11 @@ export const ProblemDetailDrawer: React.FC<ProblemDetailDrawerProps> = ({
               onClick={handleSubmitTopLevel}
               className="px-4 py-2 text-[13px] font-semibold text-white bg-[#1F5E5B] hover:bg-[#174A47] disabled:opacity-45 rounded-lg transition-colors cursor-pointer"
             >
-              {composerKind === 'idea' ? 'Add Idea' : 'Add Comment'}
+              {composerKind === 'question'
+                ? 'Ask Question'
+                : composerKind === 'idea'
+                ? 'Add Idea'
+                : 'Add Comment'}
             </button>
           </div>
         </div>

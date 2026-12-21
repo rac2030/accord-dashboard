@@ -4,6 +4,7 @@ import {
   Lane,
   Priority,
   ProblemItem,
+  QuestionState,
   StatusOption,
   StatusTone,
   ThreadEntry,
@@ -129,6 +130,10 @@ export function serializeBoardToMarkdown(board: BoardData): string {
         lines.push('#### Thread');
         lines.push('');
         for (const entry of problem.entries) {
+          const statePart =
+            entry.kind === 'question'
+              ? ` [state:${entry.questionState === 'closed' ? 'closed' : 'open'}]`
+              : '';
           const parentPart = entry.parentId ? ` [parent:${entry.parentId}]` : '';
           const authorPart =
             entry.author && entry.author.trim()
@@ -136,7 +141,7 @@ export function serializeBoardToMarkdown(board: BoardData): string {
               : '';
           const editedPart = entry.updatedAt ? ` [edited:${entry.updatedAt}]` : '';
           lines.push(
-            `##### [id:${entry.id}] [type:${entry.kind}]${parentPart}${authorPart} [time:${entry.createdAt}]${editedPart}`
+            `##### [id:${entry.id}] [type:${entry.kind}]${statePart}${parentPart}${authorPart} [time:${entry.createdAt}]${editedPart}`
           );
           lines.push(entry.content.trim());
           lines.push('');
@@ -453,19 +458,25 @@ export function parseMarkdownToBoard(markdown: string): BoardData {
 
     // Thread Entry heading
     const entryMatch = line.match(
-      /^#####\s+\[id:([^\]]+)\]\s+\[type:(comment|idea)\](?:\s+\[parent:([^\]]+)\])?(?:\s+\[author:([^\]]+)\])?\s+\[time:([^\]]+)\](?:\s+\[edited:([^\]]+)\])?\s*$/
+      /^#####\s+\[id:([^\]]+)\]\s+\[type:(comment|idea|question)\](?:\s+\[state:(open|closed)\])?(?:\s+\[parent:([^\]]+)\])?(?:\s+\[author:([^\]]+)\])?\s+\[time:([^\]]+)\](?:\s+\[edited:([^\]]+)\])?\s*$/
     );
     if (currentProblem && entryMatch) {
       if (mode === 'statement') flushStatement();
       if (mode === 'entry') flushEntry();
-      const parsedAuthor = entryMatch[4] ? ensureAuthor(entryMatch[4]) : undefined;
+      const parsedKind = entryMatch[2] as EntryKind;
+      const parsedState =
+        parsedKind === 'question'
+          ? ((entryMatch[3] as QuestionState | undefined) ?? 'open')
+          : undefined;
+      const parsedAuthor = entryMatch[5] ? ensureAuthor(entryMatch[5]) : undefined;
       currentEntry = {
         id: entryMatch[1].trim(),
-        kind: entryMatch[2] as EntryKind,
-        parentId: entryMatch[3] ? entryMatch[3].trim() : null,
+        kind: parsedKind,
+        ...(parsedState ? { questionState: parsedState } : {}),
+        parentId: entryMatch[4] ? entryMatch[4].trim() : null,
         author: parsedAuthor || undefined,
-        createdAt: entryMatch[5].trim(),
-        updatedAt: entryMatch[6] ? entryMatch[6].trim() : undefined,
+        createdAt: entryMatch[6].trim(),
+        updatedAt: entryMatch[7] ? entryMatch[7].trim() : undefined,
         content: '',
       };
       mode = 'entry';
